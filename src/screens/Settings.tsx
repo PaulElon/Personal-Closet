@@ -259,7 +259,7 @@ export function Settings() {
             <span>
               {importMode === 'merge'
                 ? 'Adds anything new and keeps the newest version of everything else.'
-                : 'Deletes everything on this device first, then restores the backup.'}
+                : 'Replaces everything on this device with the backup. If the backup is damaged, nothing on this device changes.'}
             </span>
           </div>
         }

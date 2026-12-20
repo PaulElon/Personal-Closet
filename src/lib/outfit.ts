@@ -121,7 +121,10 @@ export function shuffle(sel: Selection, bySlot: Record<SlotId, Item[]>, opts: Sh
   let useOnepiece: boolean;
   if (lockedOnepiece) useOnepiece = true;
   else if (lockedTopOrBottom || locked.onepiece) useOnepiece = false;
-  else useOnepiece = ones > 0 && rand() < (ones / (ones + Math.max(tops, 1))) * 0.8;
+  // No tops available (none owned, all in the laundry or out of season): a dress is the only way to get a
+  // wearable core (review M1).
+  else if (tops === 0) useOnepiece = ones > 0;
+  else useOnepiece = ones > 0 && rand() < (ones / (ones + tops)) * 0.8;
 
   const fill = (slot: SlotId) => {
     if (locked[slot]) return;
@@ -142,6 +145,11 @@ export function shuffle(sel: Selection, bySlot: Record<SlotId, Item[]>, opts: Sh
     fill('top');
     fill('bottom');
     if (!locked.onepiece) delete next.onepiece;
+    // Locked bottom but no top could be found: fall back to a one-piece only if nothing locks top/bottom.
+    if (!next.top?.length && !lockedTopOrBottom && !locked.onepiece && ones > 0) {
+      fill('onepiece');
+      if (next.onepiece?.length) delete next.bottom;
+    }
   }
   fill('footwear');
 

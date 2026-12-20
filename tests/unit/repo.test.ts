@@ -80,6 +80,20 @@ describe('items', () => {
     expect(await db.blobs.get(photo)).toBeUndefined();
   });
 
+  it('garbage collection spares new blobs that a save in progress may still reference (review M8)', async () => {
+    await putBlob(new Blob(['being saved']));
+    expect(await collectGarbage({ graceMs: 60_000 })).toBe(0);
+    expect(await db.blobs.count()).toBe(1);
+  });
+
+  it('two quick "wear today" taps log one entry (review M2)', async () => {
+    const p = await createPerson('A');
+    const it1 = await createItem({ ownerId: p.id, name: 'Tee', category: 't-shirt' });
+    await Promise.all([1, 2].map(() => logWear({ personId: p.id, date: '2026-12-20', kind: 'worn', itemIds: [it1.id] })));
+    expect((await db.wear.toArray()).filter((w) => !w.deleted)).toHaveLength(1);
+    expect((await db.items.get(it1.id))?.wearCount).toBe(1);
+  });
+
   it('garbage collection keeps referenced blobs only', async () => {
     const keep = await putBlob(new Blob(['a']));
     await putBlob(new Blob(['b']));

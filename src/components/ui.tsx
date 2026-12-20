@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconBack, IconClose } from './Icons';
 import { goBack, routeChanges } from '../lib/router';
@@ -170,22 +170,46 @@ export function ConfirmSheet({
   body: ReactNode;
   confirmLabel: string;
   danger?: boolean;
-  onConfirm: () => void;
+  onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }) {
+  // The sheet stays open until the work finishes, so failures are shown instead of lost (review M17).
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setBusy(false);
+      setError(null);
+    }
+  }, [open]);
   return (
-    <Sheet open={open} onClose={onClose} title={title}>
+    <Sheet open={open} onClose={busy ? () => {} : onClose} title={title}>
       <div className="meta mb-6 text-[15px]">{body}</div>
+      {error && (
+        <p className="-mt-3 mb-5 text-[15px] text-[var(--color-danger)]" role="alert">
+          {error}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" className="btn btn-secondary" onClick={onClose}>
+        <button type="button" className="btn btn-secondary" onClick={onClose} disabled={busy}>
           Cancel
         </button>
         <button
           type="button"
           className={danger ? 'btn btn-primary !bg-[var(--color-danger)] !text-[var(--color-on-danger)]' : 'btn btn-primary'}
-          onClick={() => {
-            onConfirm();
-            onClose();
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await onConfirm();
+              onClose();
+            } catch (e) {
+              console.error(e);
+              setError(e instanceof Error && e.message ? e.message : 'That didn’t work. Please try again.');
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           {confirmLabel}

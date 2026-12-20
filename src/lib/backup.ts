@@ -65,7 +65,8 @@ export async function exportBackup(opts: ExportOptions): Promise<{ blob: Blob; m
   }
   const blobs = blobMeta.filter((b) => referenced.has(b.id) && (opts.includeModels || !modelBlobIds.has(b.id)));
 
-  const data: BackupData = { people, items, outfits, wear, settings };
+  // Device-only settings (e.g. when this device last made a backup) stay on the device (review M15).
+  const data: BackupData = { people, items, outfits, wear, settings: settings.filter((st) => !DEVICE_ONLY_SETTINGS.has(st.key)) };
   const manifest: BackupManifest = {
     format: BACKUP_FORMAT,
     schemaVersion: SCHEMA_VERSION,
@@ -153,6 +154,9 @@ function parseData(text: string): BackupData {
 
 const nameKey = (s: string) => s.trim().toLowerCase();
 
+/** Settings that describe this device, not the closet; never exported or imported. */
+export const DEVICE_ONLY_SETTINGS = new Set(['lastBackupAt']);
+
 export async function importBackup(
   file: Blob,
   { mode = 'merge', onProgress }: { mode?: 'merge' | 'replace'; onProgress?: (fraction: number) => void } = {}
@@ -201,7 +205,13 @@ export async function importBackup(
     // 2) Replace: swap every record in one transaction, so the closet is either fully the old one or fully
     //    the backup's (review C4). Blobs no longer referenced are removed by GC afterwards.
     await db.transaction('rw', [db.people, db.items, db.outfits, db.wear, db.settings, db.blobs], async () => {
-      await Promise.all([db.people.clear(), db.items.clear(), db.outfits.clear(), db.wear.clear(), db.settings.clear()]);
+      await Promise.all([
+        db.people.clear(),
+        db.items.clear(),
+        db.outfits.clear(),
+        db.wear.clear(),
+        db.settings.where('key').noneOf([...DEVICE_ONLY_SETTINGS]).delete()
+      ]);
       for (const p of incoming.people) {
         const modelHere = p.model ? !!(await db.blobs.get(p.model.blobId)) : false;
         await db.people.put(p.model && !modelHere ? { ...p, model: undefined, useMannequin: true } : p);
@@ -209,7 +219,7 @@ export async function importBackup(
       await db.items.bulkPut(incoming.items);
       await db.outfits.bulkPut(incoming.outfits);
       await db.wear.bulkPut(incoming.wear);
-      await db.settings.bulkPut(incoming.settings.filter((s) => typeof s?.key === 'string'));
+      await db.settings.bulkPut(incoming.settings.filter((s) => typeof s?.key === 'string' && !DEVICE_ONLY_SETTINGS.has(s.key)));
     });
     result.added = incoming.people.length + incoming.items.length + incoming.outfits.length + incoming.wear.length;
     await recomputeWearStats();
@@ -276,7 +286,7 @@ export async function importBackup(
     for (const o of incoming.outfits) await upsert(db.outfits, { ...o, personId: mapId(o.personId) });
     for (const w of incoming.wear) await upsert(db.wear, { ...w, personId: mapId(w.personId) });
     for (const s of incoming.settings) {
-      if (typeof s?.key !== 'string') continue;
+      if (typeof s?.key !== 'string' || DEVICE_ONLY_SETTINGS.has(s.key)) continue;
       const existing = await db.settings.get(s.key);
       if (!existing || (s.updatedAt ?? 0) > existing.updatedAt) await db.settings.put(s);
     }

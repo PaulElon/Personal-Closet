@@ -111,6 +111,16 @@ describe('shuffle', () => {
     }
   });
 
+  it('with dresses and skirts but no usable tops, always picks a dress (review M1)', () => {
+    const noTops = groupBySlot([item('dress'), item('dress'), item('skirt'), item('skirt'), item('sneakers'), item('t-shirt', { inLaundry: true })]);
+    const rand = seededRand(11);
+    for (let n = 0; n < 500; n++) {
+      const sel = shuffle({}, noTops, { rand });
+      expect(sel.onepiece?.length).toBe(1);
+      expect(sel.bottom).toBeUndefined();
+    }
+  });
+
   it('keeps locked rails, including a locked empty rail', () => {
     const rand = seededRand(3);
     const start = { top: [closet[1]!.id], bottom: [closet[3]!.id] };

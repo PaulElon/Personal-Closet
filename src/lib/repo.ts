@@ -71,8 +71,16 @@ export async function getBlob(id: Id | undefined): Promise<Blob | undefined> {
   return recordBlob(await database.blobs.get(id));
 }
 
+/** Blobs younger than this are kept even if unreferenced: they may belong to a save still in progress (review M8). */
+let gcGraceMs = 10 * 60_000;
+/** Tests set 0 so deletions are observable immediately. */
+export function setGcGraceMs(ms: number): void {
+  gcGraceMs = ms;
+}
+
 /** Deletes blobs that no live record references. Returns number of blobs removed. */
-export async function collectGarbage(): Promise<number> {
+export async function collectGarbage(opts: { graceMs?: number } = {}): Promise<number> {
+  const cutoff = now() - (opts.graceMs ?? gcGraceMs);
   const referenced = new Set<string>();
   const [people, items] = await Promise.all([database.people.toArray(), database.items.toArray()]);
   for (const p of people) {
@@ -84,8 +92,9 @@ export async function collectGarbage(): Promise<number> {
     if (i.deleted) continue;
     for (const b of [i.photoBlobId, i.cutoutBlobId, i.thumbBlobId]) if (b) referenced.add(b);
   }
-  const allIds = (await database.blobs.toCollection().primaryKeys()) as string[];
-  const orphans = allIds.filter((id) => !referenced.has(id));
+  // Only blobs older than the grace period are candidates (index query: no blob data is read).
+  const old = (await database.blobs.where('createdAt').belowOrEqual(cutoff).primaryKeys()) as string[];
+  const orphans = old.filter((id) => !referenced.has(id));
   if (orphans.length) await database.blobs.bulkDelete(orphans);
   return orphans.length;
 }
@@ -264,12 +273,13 @@ export async function logWear(input: {
   itemIds: Id[];
 }): Promise<WearEntry> {
   const t = now();
-  // One entry per person/day/kind: replace any existing so "wear today" twice doesn't double count.
-  const sameDay = (await database.wear.where('[personId+date]').equals([input.personId, input.date]).toArray()).filter(
-    (w) => live(w) && w.kind === input.kind
-  );
   const entry: WearEntry = { ...input, id: newId(), createdAt: t, updatedAt: t };
+  // One entry per person/day/kind: replace any existing so "wear today" twice doesn't double count. The read
+  // happens inside the write transaction, so two quick taps can't both see "nothing logged yet" (review M2).
   await database.transaction('rw', [database.wear], async () => {
+    const sameDay = (await database.wear.where('[personId+date]').equals([input.personId, input.date]).toArray()).filter(
+      (w) => live(w) && w.kind === input.kind
+    );
     await Promise.all(sameDay.map((w) => database.wear.update(w.id, { deleted: true, updatedAt: t })));
     await database.wear.put(entry);
   });
