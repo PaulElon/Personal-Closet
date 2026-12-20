@@ -104,28 +104,27 @@ export function Dress() {
     toast(`Logged as ${person.name}’s outfit for today.`, { label: 'See Today', run: () => navigate('/') });
   };
 
-  const stage = (
-    <div className="grid gap-3">
-      <div className="flex items-center justify-between gap-2">
-        <Segmented
-          label="Preview"
-          value={view}
-          onChange={setView}
-          options={[
-            { value: '3d', label: '3D' },
-            { value: 'flat', label: 'Flat lay' }
-          ]}
-        />
-        <button type="button" className="btn btn-secondary btn-sm" onClick={doShuffle} disabled={railSlots.length === 0}>
-          <IconShuffle size={18} /> Shuffle
-        </button>
-      </div>
+  const previewHeight = wide ? 'min(calc(100dvh - 250px), 720px)' : 'min(28dvh, 300px)';
+  const controls = (
+    <div className="flex items-center justify-between gap-2">
+      <Segmented
+        label="Preview"
+        value={view}
+        onChange={setView}
+        options={[
+          { value: '3d', label: '3D' },
+          { value: 'flat', label: 'Flat lay' }
+        ]}
+      />
+      <button type="button" className="btn btn-secondary btn-sm" onClick={doShuffle} disabled={railSlots.length === 0}>
+        <IconShuffle size={18} /> Shuffle
+      </button>
+    </div>
+  );
+  const preview = (
+    <div className="grid gap-2">
       {view === '3d' ? (
-        <ModelStage
-          person={person}
-          className="mx-auto aspect-[3/4.2] max-w-full"
-          style={{ height: wide ? 'min(calc(100dvh - 250px), 720px)' : 'min(36dvh, 400px)' }}
-        >
+        <ModelStage person={person} className="mx-auto aspect-[3/4.2] max-w-full" style={{ height: previewHeight }}>
           {pieces.length > 0 && (
             <button
               type="button"
@@ -138,11 +137,11 @@ export function Dress() {
           )}
         </ModelStage>
       ) : (
-        <div className="mx-auto aspect-[3/4] max-w-full" style={{ height: wide ? 'min(calc(100dvh - 250px), 720px)' : 'min(36dvh, 400px)' }}>
+        <div className="mx-auto aspect-[3/4] max-w-full" style={{ height: previewHeight }}>
           <Collage pieces={pieces} items={itemMap} empty={<p className="meta absolute inset-0 grid place-items-center p-6 text-center">Pick pieces below to see the outfit laid out.</p>} />
         </div>
       )}
-      {missing && <p className="meta text-sm">{missing}</p>}
+      {missing && <p className="meta m-0 text-center text-sm md:text-left">{missing}</p>}
     </div>
   );
 
@@ -205,12 +204,17 @@ export function Dress() {
         />
       ) : wide ? (
         <div className="grid grid-cols-[minmax(300px,5fr)_minmax(0,7fr)] items-start gap-10">
-          <div className="sticky top-6">{stage}</div>
+          <div className="sticky top-6 grid gap-3">
+            {controls}
+            {preview}
+          </div>
           <div>{rails}</div>
         </div>
       ) : (
-        <div className="grid gap-6">
-          {stage}
+        <div className="grid gap-3">
+          {controls}
+          {/* On phones the outfit stays in view while the rails scroll underneath (review M11). */}
+          <div className="dress-preview-sticky">{preview}</div>
           {rails}
         </div>
       )}

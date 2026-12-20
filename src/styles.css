@@ -133,7 +133,7 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
-    background: color-mix(in srgb, var(--color-plaster) 88%, transparent);
+    background: color-mix(in srgb, var(--color-plaster) 96%, transparent);
     backdrop-filter: saturate(1.4) blur(18px);
     -webkit-backdrop-filter: saturate(1.4) blur(18px);
     border-top: 1px solid var(--color-line);
@@ -232,6 +232,15 @@
   .btn:disabled {
     opacity: 0.45;
     pointer-events: none;
+  }
+  /* Solid, not see-through, so content scrolling under a sticky action bar doesn't show through. */
+  .btn-primary:disabled,
+  .btn-secondary:disabled {
+    opacity: 1;
+    background: var(--color-plaster-deep);
+    border-color: transparent;
+    color: var(--color-muted);
+    box-shadow: none;
   }
   .btn-primary {
     background: var(--color-ink);
@@ -370,6 +379,15 @@
   }
 
   /* Sticky bottom bar for a screen's main actions (sits above the tab bar on phones). */
+  .dress-preview-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    margin: 0 -18px;
+    padding: max(8px, env(safe-area-inset-top)) 18px 10px;
+    background: var(--color-plaster);
+    box-shadow: 0 12px 16px -14px rgb(15 22 38 / 0.35);
+  }
   .action-bar {
     position: sticky;
     z-index: 20;
@@ -378,7 +396,7 @@
     gap: 12px;
     margin: 24px -18px 0;
     padding: 10px 18px;
-    background: color-mix(in srgb, var(--color-plaster) 92%, transparent);
+    background: color-mix(in srgb, var(--color-plaster) 96%, transparent);
     backdrop-filter: blur(14px);
     -webkit-backdrop-filter: blur(14px);
     border-top: 1px solid var(--color-line);
