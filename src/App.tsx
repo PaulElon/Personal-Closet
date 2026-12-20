@@ -82,7 +82,7 @@ export function App() {
           {TABS.map((t) => (
             <button key={t.path} type="button" className="tab" aria-current={t.match(route) ? 'page' : undefined} onClick={() => navigate(t.path)}>
               {t.icon}
-              {t.label}
+              <span className="tab-label">{t.label}</span>
             </button>
           ))}
         </nav>

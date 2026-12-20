@@ -47,7 +47,8 @@ export function Dress() {
   const editingId = route.query.get('outfit') ?? undefined;
   const editing = useOutfit(editingId);
   const allItems = useItems();
-  const wide = useMediaQuery('(min-width: 900px)');
+  // Side-by-side on iPad/desktop and on phones held sideways (a stacked layout leaves no room for rails there).
+  const wide = useMediaQuery('(min-width: 900px), (orientation: landscape) and (min-width: 640px)');
 
   const person = editing ? (people?.find((p) => p.id === editing.personId) ?? activePerson) : activePerson;
   const personId = person?.id;
@@ -104,7 +105,7 @@ export function Dress() {
     toast(`Logged as ${person.name}’s outfit for today.`, { label: 'See Today', run: () => navigate('/') });
   };
 
-  const previewHeight = wide ? 'min(calc(100dvh - 250px), 720px)' : 'min(28dvh, 300px)';
+  const previewHeight = wide ? 'clamp(190px, calc(100dvh - 200px), 720px)' : 'min(28dvh, 300px)';
   const controls = (
     <div className="flex items-center justify-between gap-2">
       <Segmented
@@ -203,7 +204,7 @@ export function Dress() {
           }
         />
       ) : wide ? (
-        <div className="grid grid-cols-[minmax(300px,5fr)_minmax(0,7fr)] items-start gap-10">
+        <div className="grid grid-cols-[minmax(240px,5fr)_minmax(0,7fr)] items-start gap-6 lg:gap-10">
           <div className="sticky top-6 grid gap-3">
             {controls}
             {preview}
