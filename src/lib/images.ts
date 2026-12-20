@@ -125,10 +125,19 @@ export interface ProcessedPhoto {
 
 export async function processPhoto(file: Blob): Promise<ProcessedPhoto> {
   const img = await decodeImage(file);
-  const alpha = hasTransparency(img);
-  const photo = await encode(drawToCanvas(img, PHOTO_MAX), alpha);
-  const thumb = await encode(drawToCanvas(img, THUMB_MAX), alpha);
-  return { photo, thumb, colors: sampleColors(img), isCutout: alpha };
+  // Read the full-resolution image once (a 48 MP photo is ~190 MB decoded); everything else is derived
+  // from the 2048 px canvas (review M13).
+  const large = drawToCanvas(img, PHOTO_MAX);
+  img.removeAttribute('src');
+  try {
+    const alpha = hasTransparency(large);
+    const photo = await encode(large, alpha);
+    const thumb = await encode(drawToCanvas(large, THUMB_MAX), alpha);
+    return { photo, thumb, colors: sampleColors(large), isCutout: alpha };
+  } finally {
+    // Safari keeps canvas memory until the canvas shrinks; free it now rather than at garbage collection.
+    large.width = large.height = 0;
+  }
 }
 
 /** Poster size: sharp in the lookbook mirror on a Retina iPad (review L11). */

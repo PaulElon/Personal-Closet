@@ -65,7 +65,9 @@ export function AddItems() {
           : { photo: res.photo, photoThumb: res.thumb, useCutout: false },
         imagesDirty: true
       });
-      void processAt(index + 1)?.catch(() => undefined); // warm up the next one
+      // Warm up the next photo, except while an automatic background removal is about to run on this one:
+      // two large decodes plus the cut-out model at once can exhaust an iPhone's memory (review M13).
+      if (!autoBg) void processAt(index + 1)?.catch(() => undefined);
     }).catch((e: unknown) => {
       if (!cancelled) setError(e instanceof Error ? e.message : 'This photo couldn’t be read.');
     });
