@@ -15,6 +15,21 @@ test('installable: manifest, icons and Apple meta tags are valid', async ({ page
   const touch = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href');
   expect((await request.get(touch!)).status()).toBe(200);
   await expect(page.locator('meta[name="viewport"]')).toHaveAttribute('content', /viewport-fit=cover/);
+
+  // iOS launch screens: one per current iPhone/iPad size, each a real PNG of the stated pixel size.
+  const splashes = await page.locator('link[rel="apple-touch-startup-image"]').evaluateAll((ls) =>
+    ls.map((l) => ({ href: l.getAttribute('href')!, media: l.getAttribute('media')! }))
+  );
+  expect(splashes.length).toBeGreaterThanOrEqual(20);
+  for (const s of splashes) {
+    const res = await request.get(s.href);
+    expect(res.status(), s.href).toBe(200);
+    const png = await res.body();
+    const [w, h] = [png.readUInt32BE(16), png.readUInt32BE(20)];
+    const m = s.media.match(/device-width: (\d+)px\) and \(device-height: (\d+)px\) and \(-webkit-device-pixel-ratio: (\d)\) and \(orientation: (\w+)/)!;
+    const [dw, dh, dpr] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    expect(m[4] === 'portrait' ? [w, h] : [h, w], s.href).toEqual([dw * dpr, dh * dpr]);
+  }
 });
 
 test('opens offline after the first visit', async ({ page, context }, info) => {

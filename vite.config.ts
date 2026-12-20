@@ -55,7 +55,9 @@ export default defineConfig({
           '**/assets/*.wasm',
           '**/assets/draco_*',
           '**/assets/basis_*',
-          '**/decoders/draco/draco_decoder.js'
+          '**/decoders/draco/draco_decoder.js',
+          // iOS launch images: iOS stores them when the app is added to the Home Screen.
+          '**/splash/**'
         ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
