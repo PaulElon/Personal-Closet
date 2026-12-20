@@ -38,7 +38,7 @@ export const ModelStage = forwardRef<
 
   const modelKey = person ? `${person.id}:${person.useMannequin ? 'mannequin' : (person.model?.blobId ?? 'mannequin')}` : demo ? 'demo' : 'none';
   const prefs = person?.viewer ?? DEFAULT_VIEWER;
-  const prefsKey = `${prefs.pitchFix}:${prefs.yaw}:${prefs.exposure}`;
+  const prefsKey = `${prefs.pitchFix}:${prefs.yaw}:${prefs.exposure}:${prefs.lighting ?? 'auto'}`;
 
   useImperativeHandle(ref, () => ({
     snapshot: async (w, h) => (viewerRef.current ? viewerRef.current.snapshot(w, h) : null),

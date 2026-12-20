@@ -73,6 +73,47 @@ for (const s of [-1, 1]) {
 }
 const glb = await new NodeIO().writeBinary(doc);
 writeFileSync(join(out, 'mannequin.glb'), glb);
+
+// ---------- textured "phone scan" GLB: one baked color texture, no PBR maps ----------
+{
+  const tb = await chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
+  const tp = await tb.newPage({ viewport: { width: 512, height: 512 } });
+  await tp.setContent(`<canvas id=c width=512 height=512></canvas><script>
+    const c=document.getElementById('c').getContext('2d');
+    const g=c.createLinearGradient(0,0,512,0); g.addColorStop(0,'#1d2a48'); g.addColorStop(.5,'#34477a'); g.addColorStop(1,'#1d2a48');
+    c.fillStyle=g; c.fillRect(0,0,512,512);
+    for(let i=0;i<4000;i++){c.fillStyle='rgba(255,255,255,'+(Math.random()*0.06)+')';c.fillRect(Math.random()*512,Math.random()*512,2,2);}
+    for(let y=0;y<512;y+=16){c.fillStyle='rgba(0,0,0,0.12)';c.fillRect(0,y,512,3);}
+    const s=c.createLinearGradient(0,0,0,512); s.addColorStop(0,'rgba(255,240,220,0.25)'); s.addColorStop(1,'rgba(0,0,0,0.25)');
+    c.fillStyle=s; c.fillRect(0,0,512,512);
+  </script><style>body{margin:0}</style>`);
+  const png = await tp.locator('#c').screenshot({ type: 'png' });
+  await tb.close();
+
+  const tdoc = new Document();
+  const tbuf = tdoc.createBuffer();
+  const tscene = tdoc.createScene('scene');
+  const tex = tdoc.createTexture('baked').setImage(new Uint8Array(png)).setMimeType('image/png');
+  const tmat = tdoc.createMaterial('scan').setBaseColorTexture(tex).setRoughnessFactor(1).setMetallicFactor(0);
+  const add = (name, geometry, position) => {
+    geometry.translate(...position);
+    const pos = tdoc.createAccessor().setType('VEC3').setArray(new Float32Array(geometry.attributes.position.array)).setBuffer(tbuf);
+    const nor = tdoc.createAccessor().setType('VEC3').setArray(new Float32Array(geometry.attributes.normal.array)).setBuffer(tbuf);
+    const uv = tdoc.createAccessor().setType('VEC2').setArray(new Float32Array(geometry.attributes.uv.array)).setBuffer(tbuf);
+    const prim = tdoc.createPrimitive().setAttribute('POSITION', pos).setAttribute('NORMAL', nor).setAttribute('TEXCOORD_0', uv).setMaterial(tmat);
+    prim.setIndices(tdoc.createAccessor().setType('SCALAR').setArray(new Uint32Array(geometry.index.array)).setBuffer(tbuf));
+    tscene.addChild(tdoc.createNode(name).setMesh(tdoc.createMesh(name).addPrimitive(prim)));
+  };
+  add('torso', new THREE.CapsuleGeometry(0.17, 0.45, 8, 24), [0, 1.15, 0]);
+  add('head', new THREE.SphereGeometry(0.11, 24, 16), [0, 1.66, 0]);
+  for (const s of [-1, 1]) {
+    add(`leg${s}`, new THREE.CapsuleGeometry(0.065, 0.75, 6, 16), [s * 0.09, 0.45, 0]);
+    add(`arm${s}`, new THREE.CapsuleGeometry(0.045, 0.55, 6, 16), [s * 0.26, 1.12, 0]);
+  }
+  const tglb = await new NodeIO().writeBinary(tdoc);
+  writeFileSync(join(out, 'scan-textured.glb'), tglb);
+  console.log('wrote scan-textured.glb', tglb.byteLength, 'bytes');
+}
 writeFileSync(join(out, 'not-a-model.txt'), 'hello, I am not a 3D file');
 console.log('wrote mannequin.glb', glb.byteLength, 'bytes');
 

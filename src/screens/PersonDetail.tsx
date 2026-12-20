@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp, useTitle } from '../app/state';
 import { IconCube, IconRotate, IconTrash, IconUpload } from '../components/Icons';
 import { ModelStage, type StageHandle } from '../components/ModelStage';
-import { ConfirmSheet, EmptyState, ScreenHeader } from '../components/ui';
+import { ConfirmSheet, EmptyState, ScreenHeader, Segmented } from '../components/ui';
 import { useBlobUrl } from '../lib/hooks';
 import { LARGE_MODEL_BYTES, ModelFileError, detectModelFormat, formatLabel, gltfExternalRefs, isSplat, readHead } from '../lib/modelFiles';
 import { formatBytes, isIOS } from '../lib/platform';
@@ -69,7 +69,7 @@ export function PersonDetail({ id }: { id: string }) {
       await updatePerson(person.id, {
         model: { blobId, format, fileName: file.name, bytes: file.size, addedAt: Date.now() },
         useMannequin: false,
-        viewer: { pitchFix: 0, yaw: 0, exposure: 1 }
+        viewer: { pitchFix: 0, yaw: 0, exposure: 1, lighting: undefined }
       });
       setBusy('Loading model…');
       void requestPersistence();
@@ -200,6 +200,7 @@ export function PersonDetail({ id }: { id: string }) {
               <p className="meta text-[13px]">
                 {info.kind === 'splat' ? `${info.splats.toLocaleString()} splats` : `${info.triangles.toLocaleString()} triangles`}
                 {info.heightMeters > 0.3 && info.heightMeters < 3 ? `, ${info.heightMeters.toFixed(2)} m tall` : ''}
+                {info.maxTexture > 0 ? `, textures up to ${info.maxTexture.toLocaleString()} px` : ''}
               </p>
             )}
             <button type="button" className="btn btn-ghost btn-sm -ml-3 w-fit" onClick={() => navigate('/guide')}>
@@ -227,6 +228,24 @@ export function PersonDetail({ id }: { id: string }) {
                 Face forward
               </button>
             </div>
+            {hasModel && info?.kind === 'mesh' && info.maxTexture > 0 && (
+              <div className="grid gap-1.5">
+                <Segmented
+                  label="Lighting"
+                  value={person.viewer.lighting ?? info.suggestedLighting}
+                  onChange={(lighting) => setViewer({ lighting })}
+                  options={[
+                    { value: 'scan', label: 'As scanned' },
+                    { value: 'studio', label: 'Studio light' }
+                  ]}
+                />
+                <p className="meta text-[13px]">
+                  {(person.viewer.lighting ?? info.suggestedLighting) === 'scan'
+                    ? 'Shows the colors and light exactly as your scan captured them. Most lifelike for phone scans.'
+                    : 'Relights the model with soft studio light. Best for models with full material maps.'}
+                </p>
+              </div>
+            )}
             <label className="field max-w-sm">
               <span>Brightness</span>
               <input

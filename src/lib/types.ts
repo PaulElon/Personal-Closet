@@ -33,12 +33,17 @@ export type Occasion = 'casual' | 'work' | 'formal' | 'active' | 'lounge' | 'goi
 
 export type ModelFormat = 'glb' | 'gltf' | 'usdz' | 'usd' | 'obj' | 'ply-splat' | 'ply-mesh' | 'spz' | 'splat' | 'ksplat' | 'sog';
 
+/** 'scan' = show the capture's own (baked, real-world) lighting; 'studio' = physically based studio lighting. */
+export type LightingMode = 'scan' | 'studio';
+
 export interface ViewerPrefs {
   /** Extra rotation (degrees) applied around X to fix Z-up or upside-down exports. */
   pitchFix: 0 | 90 | 180 | 270;
   /** Initial turn around Y (degrees) so the model faces the camera. */
   yaw: number;
   exposure: number;
+  /** Unset = automatic (as scanned for photogrammetry textures, studio otherwise). */
+  lighting?: LightingMode;
 }
 
 export interface Person extends BaseRecord {

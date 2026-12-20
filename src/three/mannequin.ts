@@ -74,11 +74,5 @@ export function createMannequin(color = '#b9bfc8'): THREE.Group {
     group.add(hand);
   }
 
-  group.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) {
-      o.castShadow = true;
-      o.receiveShadow = true;
-    }
-  });
   return group;
 }

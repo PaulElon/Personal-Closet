@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { ModelFormat, ViewerPrefs } from '../lib/types';
+import type { LightingMode, ModelFormat, ViewerPrefs } from '../lib/types';
+import { ContactShadow } from './contactShadow';
 import { createMannequin } from './mannequin';
 
 // One reusable WebGL viewer for people: meshes (GLB/glTF/USDZ/OBJ/PLY) and Gaussian splats (via Spark).
@@ -16,6 +17,31 @@ export interface LoadInfo {
   triangles: number;
   splats: number;
   heightMeters: number;
+  /** Textured scans whose materials carry only a color map were lit by the real world: show them "as scanned". */
+  suggestedLighting: LightingMode;
+  /** Largest texture edge in pixels (0 when untextured). */
+  maxTexture: number;
+}
+
+const TEXTURE_KEYS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap', 'alphaMap', 'bumpMap', 'specularMap'] as const;
+
+function materialsOf(root: THREE.Object3D): THREE.Material[] {
+  const out: THREE.Material[] = [];
+  root.traverse((o) => {
+    const m = (o as THREE.Mesh).material;
+    if (!m || !(o as THREE.Mesh).isMesh) return;
+    out.push(...(Array.isArray(m) ? m : [m]));
+  });
+  return out;
+}
+
+/** Photogrammetry exports usually have a single baked color texture and no PBR maps. */
+export function suggestLighting(root: THREE.Object3D): LightingMode {
+  const mats = materialsOf(root) as (THREE.Material & Partial<Record<(typeof TEXTURE_KEYS)[number], THREE.Texture | null>>)[];
+  const textured = mats.filter((m) => m.map);
+  if (textured.length === 0) return 'studio';
+  const pbr = textured.some((m) => m.normalMap || m.roughnessMap || m.metalnessMap);
+  return pbr ? 'studio' : 'scan';
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -55,8 +81,11 @@ export class ModelViewer {
   private pivot = new THREE.Group(); // receives yaw
   private holder = new THREE.Group(); // receives pitch fix
   private content: THREE.Object3D | null = null;
-  private ground: THREE.Mesh;
+  private shadow = new ContactShadow();
   private keyLight: THREE.DirectionalLight;
+  private originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private lighting: LightingMode = 'studio';
+  private suggested: LightingMode = 'studio';
   private spark: (THREE.Object3D & { dispose?: () => void }) | null = null;
   private resizeObserver: ResizeObserver;
   private raf = 0;
@@ -70,12 +99,10 @@ export class ModelViewer {
   constructor(container: HTMLElement) {
     this.container = container;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 3));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.toneMappingExposure = 1;
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.setClearColor(0x000000, 0);
     const canvas = this.renderer.domElement;
     canvas.style.width = '100%';
@@ -94,18 +121,11 @@ export class ModelViewer {
     pmrem.dispose();
 
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 0.6));
-    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.6);
-    this.keyLight.position.set(1.6, 3.2, 2.4);
-    this.keyLight.castShadow = true;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
-    this.keyLight.shadow.radius = 6;
-    this.keyLight.shadow.bias = -0.0005;
+    // Soft key light from the front-left, like a large softbox; the room environment provides fill.
+    this.keyLight = new THREE.DirectionalLight(0xffffff, 1.3);
+    this.keyLight.position.set(-1.4, 3.0, 2.6);
     this.scene.add(this.keyLight);
-
-    this.ground = new THREE.Mesh(new THREE.CircleGeometry(1.2, 48), new THREE.ShadowMaterial({ opacity: 0.18 }));
-    this.ground.rotation.x = -Math.PI / 2;
-    this.ground.receiveShadow = true;
-    this.scene.add(this.ground);
+    this.scene.add(this.shadow.group);
 
     this.pivot.add(this.holder);
     this.scene.add(this.pivot);
@@ -167,9 +187,73 @@ export class ModelViewer {
     this.holder.rotation.set(THREE.MathUtils.degToRad(prefs.pitchFix), 0, 0);
     this.pivot.rotation.set(0, THREE.MathUtils.degToRad(prefs.yaw), 0);
     this.renderer.toneMappingExposure = prefs.exposure;
+    this.setLighting(this.isSplatContent ? 'studio' : (prefs.lighting ?? this.suggested));
+    if (this.lighting === 'scan' && this.content) {
+      // Unlit materials skip tone mapping, so brightness is applied as a color multiplier instead.
+      for (const m of materialsOf(this.content)) {
+        const basic = m as THREE.MeshBasicMaterial;
+        if (basic.isMeshBasicMaterial && basic.map) basic.color.setScalar(prefs.exposure);
+      }
+    }
     this.placeOnFloor();
     this.fitCamera(true);
+    this.bakeShadow();
     this.requestRender();
+  }
+
+  /**
+   * 'scan': show textures exactly as captured (unlit, no tone mapping) — photogrammetry already contains
+   * real-world light, so relighting it looks plastic. 'studio': physically based lighting.
+   */
+  private setLighting(mode: LightingMode): void {
+    if (!this.content || mode === this.lighting) return;
+    this.lighting = mode;
+    this.content.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      if (mode === 'scan') {
+        if (!this.originalMaterials.has(mesh)) this.originalMaterials.set(mesh, mesh.material);
+        const convert = (m: THREE.Material): THREE.Material => {
+          const src = m as THREE.MeshStandardMaterial;
+          return new THREE.MeshBasicMaterial({
+            map: src.map ?? null,
+            color: src.map ? 0xffffff : (src.color ?? new THREE.Color(0xcccccc)),
+            vertexColors: src.vertexColors,
+            alphaMap: src.alphaMap ?? null,
+            transparent: src.transparent,
+            opacity: src.opacity,
+            alphaTest: src.alphaTest,
+            side: src.side,
+            toneMapped: false
+          });
+        };
+        const orig = this.originalMaterials.get(mesh) ?? mesh.material;
+        mesh.material = Array.isArray(orig) ? orig.map(convert) : convert(orig);
+      } else {
+        const orig = this.originalMaterials.get(mesh);
+        if (orig) {
+          const current = mesh.material;
+          (Array.isArray(current) ? current : [current]).forEach((m) => m.dispose());
+          mesh.material = orig;
+        }
+      }
+    });
+    if (mode === 'studio') this.originalMaterials.clear();
+  }
+
+  private bakeShadow(): void {
+    if (!this.content) {
+      this.shadow.hide();
+      return;
+    }
+    const box = this.contentBox();
+    const size = box.getSize(new THREE.Vector3());
+    if (this.isSplatContent) {
+      this.shadow.showBlob(size.x, size.z);
+      return;
+    }
+    const footprint = Math.max(size.x, size.z, size.y * 0.35) * 1.6;
+    this.shadow.bake(this.renderer, this.scene, footprint, Math.max(size.y * 0.32, 0.25), this.spark ? [this.spark] : []);
   }
 
   async load(source: ModelSource, prefs: ViewerPrefs): Promise<LoadInfo> {
@@ -194,25 +278,41 @@ export class ModelViewer {
       throw new DOMException('Superseded by a newer load', 'AbortError');
     }
 
-    object.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) {
-        o.castShadow = true;
-        o.receiveShadow = false;
+    // Sharpest possible textures at glancing angles (fabric weave, skin): max anisotropic filtering.
+    const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
+    let maxTexture = 0;
+    for (const m of materialsOf(object)) {
+      for (const key of TEXTURE_KEYS) {
+        const t = (m as unknown as Record<string, THREE.Texture | null | undefined>)[key];
+        if (t instanceof THREE.Texture) {
+          t.anisotropy = maxAniso;
+          t.needsUpdate = true;
+          const img = t.image as { width?: number; height?: number } | undefined;
+          maxTexture = Math.max(maxTexture, img?.width ?? 0, img?.height ?? 0);
+        }
       }
-    });
+    }
+    const suggestedLighting = this.isSplatContent ? 'studio' : suggestLighting(object);
+    // Splats are fill-rate bound; meshes get full Retina density.
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSplatContent ? 2 : 3));
+
     this.content = object;
+    this.originalMaterials.clear();
     this.holder.add(object);
-    this.ground.visible = !this.isSplatContent;
+    this.lighting = 'studio';
+    this.suggested = suggestedLighting;
     this.applyPrefs(prefs);
     const size = this.contentBox().getSize(new THREE.Vector3());
     this.controls.reset();
     this.fitCamera(true);
-    this.requestRender();
+    this.resize();
     return {
       kind: this.isSplatContent ? 'splat' : 'mesh',
       triangles: this.isSplatContent ? 0 : countTriangles(object),
       splats,
-      heightMeters: size.y
+      heightMeters: size.y,
+      suggestedLighting,
+      maxTexture
     };
   }
 
@@ -346,18 +446,8 @@ export class ModelViewer {
     this.camera.far = dist * 20;
     this.camera.updateProjectionMatrix();
 
-    const shadowSize = Math.max(width, height) * 0.9;
-    const cam = this.keyLight.shadow.camera;
-    cam.left = -shadowSize;
-    cam.right = shadowSize;
-    cam.top = shadowSize;
-    cam.bottom = -shadowSize;
-    cam.near = 0.1;
-    cam.far = 20;
-    cam.updateProjectionMatrix();
     this.keyLight.target.position.copy(center);
     this.keyLight.target.updateMatrixWorld();
-    this.ground.scale.setScalar(Math.max(width, 0.6) * 1.2);
 
     if (resetAngle) {
       this.controls.target.copy(center);
@@ -436,6 +526,8 @@ export class ModelViewer {
   }
 
   private clearContent(): void {
+    if (this.content && this.lighting === 'scan') this.setLighting('studio');
+    this.lighting = 'studio';
     if (this.content) {
       this.holder.remove(this.content);
       disposeObject(this.content);
@@ -457,8 +549,7 @@ export class ModelViewer {
       this.spark = null;
     }
     this.scene.environment?.dispose();
-    this.ground.geometry.dispose();
-    (this.ground.material as THREE.Material).dispose();
+    this.shadow.dispose();
     this.renderer.domElement.removeEventListener('webglcontextlost', this.handleContextLost);
     this.renderer.dispose();
     this.renderer.forceContextLoss();
