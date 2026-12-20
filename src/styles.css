@@ -134,9 +134,8 @@
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
-    background: color-mix(in srgb, var(--color-plaster) 96%, transparent);
-    backdrop-filter: saturate(1.4) blur(18px);
-    -webkit-backdrop-filter: saturate(1.4) blur(18px);
+    /* Opaque: labels of content scrolling underneath must never show through the tab labels. */
+    background: var(--color-plaster);
     border-top: 1px solid var(--color-line);
   }
   .tab {
