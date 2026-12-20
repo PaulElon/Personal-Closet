@@ -3,8 +3,8 @@
 Single source of truth for status. Update in the same commit as any behavior change.
 **Session handoff (where work stopped and what to do next): [HANDOFF.md](HANDOFF.md).**
 
-**Current version:** 0.2.0 on `main` (v1 + realism upgrades).
-**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 62/62, local E2E 84 passed (Chrome; iPhone 15 Pro + iPad Pro 11 + desktop viewports), 12 skipped by design. CI on real WebKit + Chromium (commit c857c66): 75 passed, 9 skipped, 0 flaky. Post-build offline check passes (precache 2.37 MB). Only the Pages deploy job fails, until the owner enables Pages.
+**Current version:** 0.2.0 on `main` (v1 + realism + photo quality + all critical/high review fixes).
+**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 62/62, local E2E 87 passed / 12 skipped by design (Chrome; iPhone 15 Pro, iPad Pro 11, desktop). CI on real WebKit + Chromium (commit 2348111): 88 passed, 11 skipped, 0 failed, 0 flaky. Post-build offline check passes (precache 2.38 MB). The Pages deploy job fails only because Pages isn't enabled yet (owner step).
 
 ## Status
 
@@ -42,6 +42,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 
 ## Changelog
 
+- 2026-12-20 (session 2, cont.): Phone landscape layout (side-by-side Dress, compact title and icon-only tab bar on short screens); opaque tab bar; dark-mode review of main screens.
 - 2026-12-20 (session 2, cont.): M6 reopening a 3D view reuses the parsed scan; M13 photos decoded once; L8 rail keyboard navigation; iOS launch screens for all current iPhones/iPads; posters captured by reading pixels right after rendering (WebKit gave blank posters with toBlob on WebGL), resizes held during capture.
 - 2026-12-20 (session 2, cont.): M3 scroll kept on Back; M10 update checks + sticky update prompt + Check for updates; M11 sticky outfit preview while swiping rails on iPhone; M16 cm/mm scans rescaled; L1, L2, L4, L6, L7, L9, L10, L13, L14, L15. Solid disabled buttons; tab/action bars nearly opaque.
 - 2026-12-20 (session 2, cont.): Review fixes H1 (backup prepared, then shared from its own tap), M1 shuffle, M2 double wear log, M4 one color per pick, M5 brightness slider (live view, debounced save, no camera reset), M7 queued snapshots, M8 GC grace period (DB v2 index), M12 lazy images, M15 device-only settings, M17 confirm sheets, L5, L11 (900x1200 WebP posters). CI's WebKit run went green after the Blob-storage fallback.
