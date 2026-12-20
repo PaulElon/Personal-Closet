@@ -10,7 +10,25 @@ import { createMannequin } from './mannequin';
 // - Transparent canvas so the surrounding "mirror" styling shows through; posters come out as PNGs with alpha.
 // - Disposes GPU memory aggressively: iOS Safari only allows a few live WebGL contexts.
 
-export type ModelSource = { kind: 'mannequin' } | { kind: 'file'; blob: Blob; format: ModelFormat; fileName: string };
+export type ModelSource =
+  | { kind: 'mannequin' }
+  /** cacheKey (the stored blob id) lets a re-opened stage reuse the parsed scan instead of parsing it again. */
+  | { kind: 'file'; blob: Blob; format: ModelFormat; fileName: string; cacheKey?: string };
+
+/**
+ * The most recently parsed mesh scan (review M6). Switching 3D ⇄ Flat lay or reopening a screen creates a new
+ * viewer; without this, every mount re-read and re-parsed the file (seconds for a 100 MB scan). Viewers get a
+ * clone that shares geometry, materials and textures; the shared data is freed only when another scan
+ * replaces it here. Splats aren't cached (their GPU data belongs to one renderer). Very large files aren't
+ * cached either, so a huge scan isn't kept in memory while nothing shows it.
+ */
+const MESH_CACHE_MAX_BYTES = 150 * 1024 * 1024;
+let meshCache: { key: string; object: THREE.Object3D } | null = null;
+
+function cacheMesh(key: string, object: THREE.Object3D): void {
+  if (meshCache && meshCache.key !== key) disposeObject(meshCache.object);
+  meshCache = { key, object };
+}
 
 export interface LoadInfo {
   kind: 'mesh' | 'splat';
@@ -110,6 +128,8 @@ export class ModelViewer {
   private homeTarget = new THREE.Vector3(0, 0.9, 0);
   private loadToken = 0;
   private isSplatContent = false;
+  /** Content is a clone of the shared mesh cache (don't dispose its geometry/materials/textures). */
+  private contentShared = false;
   onContextLost?: () => void;
 
   constructor(container: HTMLElement) {
@@ -294,11 +314,23 @@ export class ModelViewer {
       object = loaded.mesh;
       splats = loaded.count;
       this.isSplatContent = true;
+    } else if (source.cacheKey && meshCache?.key === source.cacheKey) {
+      object = meshCache.object.clone(true);
+      this.contentShared = true;
     } else {
-      object = await this.loadMesh(source.blob, source.format);
+      const parsed = await this.loadMesh(source.blob, source.format);
+      if (source.cacheKey && source.blob.size <= MESH_CACHE_MAX_BYTES) {
+        normalizeUnits(parsed);
+        cacheMesh(source.cacheKey, parsed);
+        object = parsed.clone(true);
+        this.contentShared = true;
+      } else {
+        object = parsed;
+      }
     }
     if (token !== this.loadToken || this.disposed) {
-      disposeObject(object);
+      if (!this.contentShared) disposeObject(object);
+      this.contentShared = false;
       throw new DOMException('Superseded by a newer load', 'AbortError');
     }
 
@@ -573,9 +605,11 @@ export class ModelViewer {
     this.lighting = 'studio';
     if (this.content) {
       this.holder.remove(this.content);
-      disposeObject(this.content);
+      // A clone of the cached scan shares its geometry and textures: leave those for the cache to free.
+      if (!this.contentShared) disposeObject(this.content);
       this.content = null;
     }
+    this.contentShared = false;
   }
 
   dispose(): void {

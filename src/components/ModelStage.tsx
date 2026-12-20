@@ -116,7 +116,7 @@ export const ModelStage = forwardRef<
         if (person && model && !person.useMannequin) {
           const blob = await getBlob(model.blobId);
           if (!blob) throw new Error('The 3D file for this person is missing. Upload it again.');
-          info = await viewer.load({ kind: 'file', blob, format: model.format, fileName: model.fileName }, person.viewer);
+          info = await viewer.load({ kind: 'file', blob, format: model.format, fileName: model.fileName, cacheKey: model.blobId }, person.viewer);
         } else {
           info = await viewer.load({ kind: 'mannequin' }, person?.viewer ?? DEFAULT_VIEWER);
         }
