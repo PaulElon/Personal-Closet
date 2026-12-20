@@ -145,7 +145,25 @@ describe('backup export/import', () => {
     expect(p?.name).toBe('Paul');
   });
 
-  it('replace mode wipes local data first', async () => {
+  it('replace mode leaves this device untouched when the backup is damaged (review C4)', async () => {
+    await seed();
+    const { blob } = await exportBackup({ includeModels: true });
+    // Flip one byte inside the stored 3D model (2048 bytes of 0x07) so its CRC no longer matches.
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    const at = bytes.findIndex((b, i) => b === 7 && bytes[i + 1] === 7 && bytes[i + 2] === 7 && bytes[i + 3] === 7);
+    expect(at).toBeGreaterThan(0);
+    bytes[at + 100] = 8;
+    const damaged = new Blob([bytes]);
+
+    const db = freshDb();
+    const local = await createPerson('Maya');
+    await createItem({ ownerId: local.id, name: 'Local coat', category: 'coat' });
+    await expect(importBackup(damaged, { mode: 'replace' })).rejects.toThrow(/damaged\. Nothing on this device was changed/);
+    expect((await db.items.toArray()).map((i) => i.name)).toEqual(['Local coat']);
+    expect((await db.people.toArray()).map((p) => p.name)).toEqual(['Maya']);
+  });
+
+  it('replace mode swaps the closet for the backup, and keeps no stale model links', async () => {
     await seed();
     const { blob } = await exportBackup({ includeModels: true });
     await createItem({ ownerId: 'shared', name: 'Local only', category: 'hat' });
@@ -153,6 +171,17 @@ describe('backup export/import', () => {
     await createItem({ ownerId: 'shared', name: 'Local only', category: 'hat' });
     await importBackup(blob, { mode: 'replace' });
     expect((await db.items.toArray()).map((i) => i.name).sort()).toEqual(['Jeans', 'Navy tee']);
+    const [paul] = await db.people.toArray();
+    expect(paul?.model?.fileName).toBe('paul.glb');
+    expect(await db.blobs.get(paul!.model!.blobId)).toBeTruthy();
+
+    // A backup made without 3D models replaces into a mannequin, not a broken link.
+    const { blob: noModels } = await exportBackup({ includeModels: false });
+    const db2 = freshDb();
+    await importBackup(noModels, { mode: 'replace' });
+    const [paul2] = await db2.people.toArray();
+    expect(paul2?.model).toBeUndefined();
+    expect(paul2?.useMannequin).toBe(true);
   });
 
   it('rejects files that are not backups, or from a newer app', async () => {

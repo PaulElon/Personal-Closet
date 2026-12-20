@@ -1,7 +1,7 @@
 import { SCHEMA_VERSION } from './db';
 import { localDate, now } from './ids';
 import { collectGarbage, getDatabase, recomputeWearStats } from './repo';
-import { createZip, readZip, ZipFormatError } from './zip';
+import { createZip, readVerified, readZip, ZipFormatError } from './zip';
 import type { BaseRecord, BlobRecord, Item, Outfit, Person, Setting, WearEntry } from './types';
 
 // Backups are plain ZIP files (open them on any computer):
@@ -172,13 +172,9 @@ export async function importBackup(
   const db = getDatabase();
   const result: ImportResult = { added: 0, updated: 0, unchanged: 0, blobsAdded: 0, peopleMatchedByName: 0, manifest };
 
-  if (mode === 'replace') {
-    await db.transaction('rw', [db.people, db.items, db.outfits, db.wear, db.blobs, db.settings], async () => {
-      await Promise.all([db.people.clear(), db.items.clear(), db.outfits.clear(), db.wear.clear(), db.blobs.clear(), db.settings.clear()]);
-    });
-  }
-
-  // 1) Blobs first (immutable, keyed by UUID): add any we don't have.
+  // 1) Blobs first (immutable, keyed by UUID): add any we don't have. Nothing existing is changed or removed
+  //    here, so if a file is damaged, storage runs out, or the backup becomes unreadable mid-way (iCloud
+  //    eviction), the closet on this device is untouched; extra blobs are cleaned up by the next GC.
   const existingBlobIds = new Set((await db.blobs.toCollection().primaryKeys()) as string[]);
   let i = 0;
   for (const meta of blobMeta) {
@@ -187,10 +183,37 @@ export async function importBackup(
     if (existingBlobIds.has(meta.id)) continue;
     const entry = entries.get(`blobs/${meta.id}`);
     if (!entry) continue;
-    const raw = await entry.blob();
+    let raw: Blob;
+    try {
+      raw = await readVerified(entry);
+    } catch (e) {
+      if (e instanceof ZipFormatError) throw new BackupError(`${e.message} Nothing on this device was changed.`);
+      throw e;
+    }
     const blob = new Blob([raw], { type: meta.type });
     await db.blobs.put({ id: meta.id, blob, type: meta.type, bytes: blob.size, createdAt: meta.createdAt ?? now() });
     result.blobsAdded++;
+  }
+
+  if (mode === 'replace') {
+    // 2) Replace: swap every record in one transaction, so the closet is either fully the old one or fully
+    //    the backup's (review C4). Blobs no longer referenced are removed by GC afterwards.
+    await db.transaction('rw', [db.people, db.items, db.outfits, db.wear, db.settings, db.blobs], async () => {
+      await Promise.all([db.people.clear(), db.items.clear(), db.outfits.clear(), db.wear.clear(), db.settings.clear()]);
+      for (const p of incoming.people) {
+        const modelHere = p.model ? !!(await db.blobs.get(p.model.blobId)) : false;
+        await db.people.put(p.model && !modelHere ? { ...p, model: undefined, useMannequin: true } : p);
+      }
+      await db.items.bulkPut(incoming.items);
+      await db.outfits.bulkPut(incoming.outfits);
+      await db.wear.bulkPut(incoming.wear);
+      await db.settings.bulkPut(incoming.settings.filter((s) => typeof s?.key === 'string'));
+    });
+    result.added = incoming.people.length + incoming.items.length + incoming.outfits.length + incoming.wear.length;
+    await recomputeWearStats();
+    await collectGarbage();
+    onProgress?.(1);
+    return result;
   }
 
   // 2) People: match by name so two devices that each set up "Paul" don't end up with two Pauls.

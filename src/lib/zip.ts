@@ -118,9 +118,20 @@ export async function createZip(files: ZipInput[], onProgress?: (fraction: numbe
 export interface ZipEntry {
   name: string;
   size: number;
+  /** CRC-32 of the uncompressed data, from the central directory. */
+  crc: number;
   /** Lazily reads (and inflates if needed) the entry. */
   blob(): Promise<Blob>;
   text(): Promise<string>;
+}
+
+/** Reads an entry and checks its size and CRC-32, so a damaged backup fails before anything is changed. */
+export async function readVerified(entry: ZipEntry): Promise<Blob> {
+  const blob = await entry.blob();
+  if (blob.size !== entry.size || (await crc32OfBlob(blob)) !== entry.crc) {
+    throw new ZipFormatError(`“${entry.name}” in this backup is damaged.`);
+  }
+  return blob;
 }
 
 export class ZipFormatError extends Error {}
@@ -149,6 +160,7 @@ export async function readZip(file: Blob): Promise<Map<string, ZipEntry>> {
   for (let n = 0; n < count; n++) {
     if (cv.getUint32(p, true) !== 0x02014b50) throw new ZipFormatError('This backup file is damaged.');
     const method = cv.getUint16(p + 10, true);
+    const crc = cv.getUint32(p + 16, true);
     const compSize = cv.getUint32(p + 20, true);
     const size = cv.getUint32(p + 24, true);
     const nameLen = cv.getUint16(p + 28, true);
@@ -168,7 +180,7 @@ export async function readZip(file: Blob): Promise<Map<string, ZipEntry>> {
       if (method === 0) return raw;
       return new Blob([inflateSync(await blobBytes(raw)) as Uint8Array<ArrayBuffer>]);
     };
-    entries.set(name, { name, size, blob: read, text: async () => dec.decode(await blobBytes(await read())) });
+    entries.set(name, { name, size, crc, blob: read, text: async () => dec.decode(await blobBytes(await read())) });
   }
   return entries;
 }
