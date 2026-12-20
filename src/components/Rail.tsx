@@ -118,8 +118,30 @@ export function Rail({
         </button>
       </div>
       <div className="rail-wrap">
-        <div ref={ref} className="rail relative" role="listbox" aria-label={`${slot.rail} choices`}>
-          <button type="button" role="option" aria-selected={selectedId === null} className="rail-card" onClick={() => onSelect(null)}>
+        <div
+          ref={ref}
+          className="rail relative"
+          role="listbox"
+          aria-label={`${slot.rail} choices`}
+          aria-orientation="horizontal"
+          onKeyDown={(e) => {
+            const ids: (string | null)[] = [null, ...items.map((i) => i.id)];
+            const at = ids.indexOf(selectedId);
+            const to = moveIndex(e.key, at, ids.length);
+            if (to === null) return;
+            e.preventDefault();
+            onSelect(ids[to] ?? null);
+            (ref.current?.children[to] as HTMLElement | undefined)?.focus({ preventScroll: true });
+          }}
+        >
+          <button
+            type="button"
+            role="option"
+            aria-selected={selectedId === null}
+            tabIndex={selectedId === null ? 0 : -1}
+            className="rail-card"
+            onClick={() => onSelect(null)}
+          >
             <span className="rail-img text-[var(--color-muted)]">
               <IconClose size={26} />
             </span>
@@ -131,6 +153,7 @@ export function Rail({
               type="button"
               role="option"
               aria-selected={selectedId === item.id}
+              tabIndex={selectedId === item.id ? 0 : -1}
               className="rail-card"
               onClick={() => onSelect(item.id)}
               aria-label={item.name}
@@ -186,11 +209,24 @@ export function MultiRail({
         </button>
       </div>
       <div className="rail-wrap">
-        <div className="rail relative !snap-none !px-[18px] md:!px-0" role="group" aria-label={`${slot.rail} choices`}>
-          {items.map((item) => {
+        <div
+          className="rail relative !snap-none !px-[18px] md:!px-0"
+          role="group"
+          aria-label={`${slot.rail} choices`}
+          onKeyDown={(e) => {
+            const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('button')];
+            const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+            const to = moveIndex(e.key, at, buttons.length);
+            if (to === null) return;
+            e.preventDefault();
+            buttons.forEach((b, i) => (b.tabIndex = i === to ? 0 : -1));
+            buttons[to]?.focus();
+          }}
+        >
+          {items.map((item, idx) => {
             const on = selectedIds.includes(item.id);
             return (
-              <button key={item.id} type="button" className="rail-card" aria-pressed={on} aria-selected={on} onClick={() => onToggle(item.id)}>
+              <button key={item.id} type="button" className="rail-card" aria-pressed={on} tabIndex={idx === 0 ? 0 : -1} onClick={() => onToggle(item.id)}>
                 <span className="rail-img relative">
                   <ItemImage item={item} />
                   {on && (
@@ -207,4 +243,22 @@ export function MultiRail({
       </div>
     </section>
   );
+}
+
+/** Arrow-key navigation for a horizontal rail: returns the index to move to, or null for other keys. */
+function moveIndex(key: string, at: number, count: number): number | null {
+  if (count === 0) return null;
+  const from = Math.max(0, at);
+  switch (key) {
+    case 'ArrowRight':
+      return Math.min(count - 1, from + 1);
+    case 'ArrowLeft':
+      return Math.max(0, from - 1);
+    case 'Home':
+      return 0;
+    case 'End':
+      return count - 1;
+    default:
+      return null;
+  }
 }

@@ -79,3 +79,25 @@ test('Today rolls over at midnight while the app stays open (H5)', async ({ page
   await page.clock.runFor('02:00');
   await expect(page.getByText(day(new Date(2026, 11, 21)), { exact: false }).first()).toBeVisible();
 });
+
+test('rails are one Tab stop each and arrow keys choose the next piece (L8)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await onboard(page, ['Paul']);
+  await loadSamples(page);
+  await tab(page, 'Dress');
+  const tops = page.getByRole('listbox', { name: 'Tops choices' });
+  const options = tops.getByRole('option');
+  await options.first().focus();
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowRight');
+  await expect(options.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(options.nth(1)).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(options.nth(2)).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('Home');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  // Tab leaves the rail instead of visiting every card.
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => document.activeElement?.closest('[role="listbox"]')?.getAttribute('aria-label') ?? null)).not.toBe('Tops choices');
+  expect(errors).toEqual([]);
+});
