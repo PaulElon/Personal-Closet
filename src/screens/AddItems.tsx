@@ -21,6 +21,7 @@ export function AddItems() {
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
   const [autoBg, setAutoBg] = useState(false);
   const saved = useRef(0);
   const lastCategory = useRef('t-shirt');
@@ -123,15 +124,15 @@ export function AddItems() {
       {!draft && !error && <p className="meta">Preparing photo…</p>}
       {draft && (
         <>
-          <ItemForm key={index} draft={draft} onChange={setDraft} people={people} autoRemoveBg={autoBg} />
+          <ItemForm key={index} draft={draft} onChange={setDraft} people={people} autoRemoveBg={autoBg} onBusyChange={setBgBusy} />
           <div className="action-bar">
             {total > 1 && (
               <button type="button" className="btn btn-secondary flex-1 md:flex-none" onClick={next} disabled={saving}>
                 Skip
               </button>
             )}
-            <button type="button" className="btn btn-primary flex-[2] md:flex-none md:px-10" onClick={() => void save()} disabled={saving}>
-              {index + 1 < total ? 'Save and next' : 'Save'}
+            <button type="button" className="btn btn-primary flex-[2] md:flex-none md:px-10" onClick={() => void save()} disabled={saving || bgBusy}>
+              {bgBusy ? 'Removing background…' : index + 1 < total ? 'Save and next' : 'Save'}
             </button>
           </div>
         </>

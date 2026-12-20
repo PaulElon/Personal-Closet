@@ -18,6 +18,7 @@ export function ItemEditor({ id }: { id: string }) {
   const outfits = useOutfits();
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [saving, setSaving] = useState(false);
+  const [bgBusy, setBgBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dirty, setDirty] = useState(false);
 
@@ -93,6 +94,7 @@ export function ItemEditor({ id }: { id: string }) {
           setDirty(true);
         }}
         people={people}
+        onBusyChange={setBgBusy}
       />
       {usedIn.length > 0 && (
         <section className="mt-8">
@@ -107,8 +109,8 @@ export function ItemEditor({ id }: { id: string }) {
         </section>
       )}
       <div className="action-bar">
-        <button type="button" className="btn btn-primary flex-1 md:flex-none md:px-10" onClick={() => void save()} disabled={saving || (!isNew && !dirty)}>
-          {isNew ? 'Add to closet' : 'Save changes'}
+        <button type="button" className="btn btn-primary flex-1 md:flex-none md:px-10" onClick={() => void save()} disabled={saving || bgBusy || (!isNew && !dirty)}>
+          {bgBusy ? 'Removing background…' : isNew ? 'Add to closet' : 'Save changes'}
         </button>
       </div>
       <ConfirmSheet

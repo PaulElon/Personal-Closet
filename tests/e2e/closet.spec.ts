@@ -137,3 +137,45 @@ test('transparent photos are stored as WebP even where the canvas cannot write W
   expect(types.every((t) => t === 'image/webp')).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('a slow background removal holds Save and never leaks into the next photo', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    (window as unknown as { __pcTestRemoveBackground: (b: Blob) => Promise<Blob> }).__pcTestRemoveBackground = async (b: Blob) => {
+      await new Promise((r) => setTimeout(r, 2000));
+      return b;
+    };
+  });
+  await onboard(page, ['Paul']);
+  await tab(page, 'Closet');
+  await page.getByRole('button', { name: 'Add items' }).click();
+  await page.getByTestId('add-photos-input').setInputFiles([
+    fixture('photo-navy-tshirt.jpg'),
+    fixture('photo-blue-jeans.jpg'),
+    fixture('photo-red-hoodie.jpg')
+  ]);
+
+  // 1: Save waits for the cut-out, then saves it.
+  await expect(page.getByRole('heading', { name: 'Item 1 of 3' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove background' }).click();
+  await expect(page.getByRole('button', { name: 'Removing background…' })).toBeDisabled();
+  await page.getByLabel('Name').fill('First item');
+  await expect(page.getByRole('button', { name: 'Save and next' })).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Use original photo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save and next' }).click();
+
+  // 2: start removal, then skip while it runs. The late result must not land on photo 3.
+  await expect(page.getByRole('heading', { name: 'Item 2 of 3' })).toBeVisible();
+  await page.getByRole('button', { name: 'Remove background' }).click();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByRole('heading', { name: 'Item 3 of 3' })).toBeVisible();
+  const name3 = await page.getByLabel('Name').inputValue();
+  expect(name3).not.toBe('First item');
+  await page.waitForTimeout(2600);
+  await expect(page.getByLabel('Name')).toHaveValue(name3);
+  await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Remove background' })).toBeVisible();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Added 2 items to the closet.')).toBeVisible();
+  expect(errors).toEqual([]);
+});

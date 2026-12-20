@@ -10,11 +10,25 @@ export type BgModel = 'isnet_quint8' | 'isnet_fp16';
 /** Overridable for tests / self-hosting (e.g. VITE_BG_PUBLIC_PATH=/bg-data/). Empty = IMG.LY CDN default. */
 const PUBLIC_PATH = (import.meta.env.VITE_BG_PUBLIC_PATH as string | undefined) || undefined;
 
+declare global {
+  interface Window {
+    /** E2E seam: tests install a fake remover (via addInitScript) to control timing without the 40 MB model. */
+    __pcTestRemoveBackground?: (image: Blob) => Promise<Blob>;
+  }
+}
+
 function hasWebGPU(): boolean {
   return typeof navigator !== 'undefined' && 'gpu' in navigator;
 }
 
 export async function removeBackground(image: Blob, opts: { model?: BgModel; onProgress?: BgProgress } = {}): Promise<Blob> {
+  const fake = typeof window !== 'undefined' ? window.__pcTestRemoveBackground : undefined;
+  if (fake) {
+    opts.onProgress?.('process', 0.5);
+    const out = await fake(image);
+    opts.onProgress?.('process', 1);
+    return out;
+  }
   const lib = await import('@imgly/background-removal');
   let downloaded = false;
   const result = await lib.removeBackground(image, {

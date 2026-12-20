@@ -64,17 +64,16 @@ function toggle<T>(list: T[], v: T): T[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 
+/**
+ * Object URL for a blob. Created during render so the <img> gets the new URL in the same commit; the old
+ * URL is revoked only after that commit. Revoking first (and setting the new URL a render later) left the
+ * DOM briefly pointing at a revoked URL, which fails if the image hadn't finished loading.
+ */
 function useObjectUrl(blob: Blob | undefined): string | undefined {
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    if (!blob) {
-      setUrl(undefined);
-      return;
-    }
-    const u = URL.createObjectURL(blob);
-    setUrl(u);
-    return () => URL.revokeObjectURL(u);
-  }, [blob]);
+  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : undefined), [blob]);
+  useEffect(() => () => {
+    if (url) URL.revokeObjectURL(url);
+  }, [url]);
   return url;
 }
 
@@ -82,12 +81,15 @@ export function ItemForm({
   draft,
   onChange,
   people,
-  autoRemoveBg = false
+  autoRemoveBg = false,
+  onBusyChange
 }: {
   draft: ItemDraft;
   onChange: (next: ItemDraft) => void;
   people: Person[];
   autoRemoveBg?: boolean;
+  /** True while a background removal is running; the parent should hold Save until it finishes. */
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [more, setMore] = useState(!!(draft.brand || draft.size || draft.material || draft.notes));
@@ -95,6 +97,18 @@ export function ItemForm({
   const replaceInput = useRef<HTMLInputElement>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  // Results of async work that finishes after this form is gone (e.g. "Save and next" mounted the next
+  // photo's form) must be dropped, or they would overwrite the next item's draft.
+  const mounted = useRef(true);
+  const busyRef = useRef(onBusyChange);
+  busyRef.current = onBusyChange;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      busyRef.current?.(false);
+    };
+  }, []);
 
   const { images } = draft;
   const showCutout = images.useCutout && !!images.cutout;
@@ -112,12 +126,17 @@ export function ItemForm({
   async function runRemoveBackground() {
     const source = draftRef.current.images.photo;
     if (!source) return;
+    const current = () => mounted.current && draftRef.current.images.photo === source;
     setBg({ phase: 'download', value: 0 });
+    busyRef.current?.(true);
     try {
       const raw = await removeBackground(source, {
-        onProgress: (phase, value) => setBg({ phase, value })
+        onProgress: (phase, value) => {
+          if (current()) setBg({ phase, value });
+        }
       });
       const { cutout, thumb, colors } = await processCutout(raw);
+      if (!current()) return;
       const cur = draftRef.current;
       set({
         images: { ...cur.images, cutout, cutoutThumb: thumb, useCutout: true },
@@ -127,6 +146,7 @@ export function ItemForm({
       setBg({ phase: 'idle', value: 1 });
     } catch (e) {
       console.error(e);
+      if (!current()) return;
       setBg({
         phase: 'error',
         value: 0,
@@ -134,6 +154,8 @@ export function ItemForm({
           ? 'Background removal didn’t work for this photo. You can keep the original.'
           : 'Background removal needs an internet connection the first time (to download the model).'
       });
+    } finally {
+      if (mounted.current) busyRef.current?.(false);
     }
   }
 
