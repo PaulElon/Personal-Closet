@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test';
+import { fixture, onboard, tab, trackErrors } from './helpers';
+
+/** Fraction of non-transparent pixels in the person's poster image on the People list. */
+async function posterCoverage(page: Page): Promise<number> {
+  await tab(page, 'People');
+  const poster = page.locator('.list-row img').first();
+  await expect(poster).toBeVisible();
+  return poster.evaluate(async (img: HTMLImageElement) => {
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth;
+    c.height = img.naturalHeight;
+    const ctx = c.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const { data } = ctx.getImageData(0, 0, c.width, c.height);
+    let filled = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i]! > 20) filled++;
+    return filled / (data.length / 4);
+  });
+}
+
+test('upload a GLB scan: it renders, gets a poster, and survives a reload', async ({ page }) => {
+  const errors = trackErrors(page);
+  await onboard(page, ['Paul']);
+  await tab(page, 'People');
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+
+  // A file that isn't 3D is rejected with an explanation.
+  await page.getByTestId('model-input').setInputFiles(fixture('not-a-model.txt'));
+  await expect(page.getByRole('alert')).toContainText('isn’t a 3D file');
+
+  await page.getByTestId('model-input').setInputFiles(fixture('mannequin.glb'));
+  await expect(page.getByText('Paul’s 3D model is ready.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/GLB mesh/).first()).toBeVisible();
+  await expect(page.getByText(/[\d,]+ triangles/)).toBeVisible();
+
+  // The poster (a real render of the model) is non-empty.
+  expect(await posterCoverage(page)).toBeGreaterThan(0.02);
+
+  await page.reload();
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/GLB mesh/).first()).toBeVisible();
+
+  // Switch back to the mannequin.
+  await page.getByRole('button', { name: 'Use mannequin' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove 3D model' }).click();
+  await expect(page.getByText('Showing the mannequin until you add a 3D scan.')).toBeVisible();
+
+  expect(errors).toEqual([]);
+});
+
+for (const [file, label] of [
+  ['figure.usdz', /USDZ mesh/],
+  ['figure-splat.ply', /Gaussian splat \(PLY\)/]
+] as const) {
+  test(`opens ${file}`, async ({ page }) => {
+    const errors = trackErrors(page);
+    await onboard(page, ['Paul']);
+    await tab(page, 'People');
+    await page.getByRole('button', { name: /Paul/ }).click();
+    await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+    await page.getByTestId('model-input').setInputFiles(fixture(file));
+    await expect(page.getByText('Paul’s 3D model is ready.')).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByText(label).first()).toBeVisible();
+    await expect(page.locator('[data-stage-state="ready"]')).toBeVisible();
+    await page.screenshot({ path: `test-results/shots/${test.info().project.name}-model-${file}.png` });
+    expect(await posterCoverage(page)).toBeGreaterThan(0.01);
+    expect(errors).toEqual([]);
+  });
+}
