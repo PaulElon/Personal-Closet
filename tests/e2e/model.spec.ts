@@ -71,3 +71,32 @@ for (const [file, label] of [
     expect(errors).toEqual([]);
   });
 }
+
+test('phone scans default to as-scanned lighting and can switch to studio light', async ({ page }) => {
+  const errors = trackErrors(page);
+  const project = test.info().project.name;
+  await onboard(page, ['Paul']);
+  await tab(page, 'People');
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('model-input').setInputFiles(fixture('scan-textured.glb'));
+  await expect(page.getByText('Paul’s 3D model is ready.')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/textures up to 512 px/)).toBeVisible();
+
+  const lighting = page.getByRole('group', { name: 'Lighting' });
+  await expect(lighting.getByRole('button', { name: 'As scanned' })).toHaveAttribute('aria-pressed', 'true');
+  await page.screenshot({ path: `test-results/shots/${project}-lighting-scan.png` });
+
+  await lighting.getByRole('button', { name: 'Studio light' }).click();
+  await expect(lighting.getByRole('button', { name: 'Studio light' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible();
+  await page.screenshot({ path: `test-results/shots/${project}-lighting-studio.png` });
+
+  await page.reload();
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByRole('group', { name: 'Lighting' }).getByRole('button', { name: 'Studio light' })
+  ).toHaveAttribute('aria-pressed', 'true');
+  expect(errors).toEqual([]);
+});

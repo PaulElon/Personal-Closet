@@ -483,11 +483,17 @@ export class ModelViewer {
     this.fitCamera(true);
     this.renderer.render(this.scene, this.camera);
     if (this.isSplatContent) {
-      // Spark sorts splats in a worker for the new camera; wait until the frame actually contains them.
-      for (let i = 0; i < 30 && this.drawnCoverage() < 0.002; i++) {
+      // Spark sorts splats in a worker for the new camera and streams detail in; keep rendering until
+      // the frame has content and has stopped filling in (at least 4 frames, at most 4 s).
+      let prev = this.drawnCoverage();
+      for (let i = 0; i < 40; i++) {
         await new Promise((r) => setTimeout(r, 100));
         this.renderer.render(this.scene, this.camera);
+        const cov = this.drawnCoverage();
+        if (i >= 3 && cov > 0.002 && cov <= prev * 1.01) break;
+        prev = Math.max(prev, cov);
       }
+      this.renderer.render(this.scene, this.camera);
     }
     // toBlob snapshots the drawing buffer synchronously, so it must directly follow a render.
     const blob = await new Promise<Blob>((resolve, reject) =>
