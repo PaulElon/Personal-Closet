@@ -4,7 +4,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 **Session handoff (where work stopped and what to do next): [HANDOFF.md](HANDOFF.md).**
 
 **Current version:** 0.2.0 on `main` (v1 + realism upgrades).
-**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 59/59, E2E 74 passed locally (iPhone 15 Pro + iPad Pro 11 + desktop viewports, Chrome), 10 skipped by design. CI on real WebKit + Chromium for commit c6debc3: 65 passed, 9 skipped, verify job green (1 flaky test since fixed). Post-build offline check passes (precache 2.37 MB).
+**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 62/62, local E2E 84 passed (Chrome; iPhone 15 Pro + iPad Pro 11 + desktop viewports), 12 skipped by design. CI on real WebKit + Chromium (commit c857c66): 75 passed, 9 skipped, 0 flaky. Post-build offline check passes (precache 2.37 MB). Only the Pages deploy job fails, until the owner enables Pages.
 
 ## Status
 
@@ -15,7 +15,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 | 69 categories, colors (auto), seasons, occasions, brand/size/material/notes | Done | `taxonomy.test`, `colors.test` |
 | Favorites, laundry flag, search, filters, sort | Done | `closet.spec` |
 | On-device background removal with undo; halo-free edges; WebP storage on Safari | Done, needs network on first use | `bg.spec` (CI only), `images.test`, `closet.spec` WebP test |
-| 3D: GLB/glTF, USDZ/USD, OBJ, PLY mesh, Gaussian splats (PLY/SPZ/SPLAT/KSPLAT/SOG) | Done (GLB, USDZ, splat PLY covered by tests) | `model.spec` |
+| 3D: GLB/glTF, USDZ/USD, OBJ, PLY mesh, Gaussian splats (PLY/SPZ/SPLAT/KSPLAT/SOG); cm/mm scans rescaled to meters | Done (GLB, USDZ, OBJ in cm, splat PLY covered by tests) | `model.spec` |
 | 3D viewer controls, poster capture, AR Quick Look (USDZ, iOS) | Done | `model.spec` (poster coverage) |
 | Contact shadows, "as scanned" lighting (auto for phone scans), max anisotropy, Retina density | Done | `model.spec` lighting test + stage screenshots |
 | Built-in mannequin | Done | `tour.spec` |
@@ -23,7 +23,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 | 3D / flat-lay preview, save/edit/duplicate/delete outfits, occasions, favorites | Done | `dress.spec` |
 | Swipe deck (lookbook), wear today, plan a day, Today + week | Done | `dress.spec` |
 | Backup ZIP export, import merge/replace, people matched by name | Done | `backup.test`, `backup.spec` |
-| PWA: manifest, icons, offline, update prompt, persistent storage | Done | `pwa.spec` |
+| PWA: manifest, icons, offline (incl. first launch after install/update), update checks on resume + hourly, sticky update prompt, Settings › Check for updates, persistent storage | Done | `pwa.spec`, `scripts/check-build.mjs` |
 | iPhone / iPad / desktop layouts, light + dark | Done | `tour.spec` screenshots |
 | CI (lint, typecheck, unit, build, E2E WebKit + Chromium) + GitHub Pages deploy | Running | `.github/workflows/ci.yml` |
 
@@ -42,6 +42,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 
 ## Changelog
 
+- 2026-12-20 (session 2, cont.): M3 scroll kept on Back; M10 update checks + sticky update prompt + Check for updates; M11 sticky outfit preview while swiping rails on iPhone; M16 cm/mm scans rescaled; L1, L2, L4, L6, L7, L9, L10, L13, L14, L15. Solid disabled buttons; tab/action bars nearly opaque.
 - 2026-12-20 (session 2, cont.): Review fixes H1 (backup prepared, then shared from its own tap), M1 shuffle, M2 double wear log, M4 one color per pick, M5 brightness slider (live view, debounced save, no camera reset), M7 queued snapshots, M8 GC grace period (DB v2 index), M12 lazy images, M15 device-only settings, M17 confirm sheets, L5, L11 (900x1200 WebP posters). CI's WebKit run went green after the Blob-storage fallback.
 - 2026-12-20 (session 2, cont.): Fixed all 4 critical and 5 of 6 high review findings (docs/review/2026-12-20-review.md): C1 late cut-out overwrote the next item; C2 blank app / stuck 3D offline on first launch (chunking) + post-build precache check; C3 sheet lost focus per keystroke; C4 Replace import wiped data before it could fail (now CRC-verified, one transaction); H2 iOS zoom on small form controls; H3 dark-mode contrast; H4 GPU context-loss loop; H5 Today stuck on yesterday; H6 focus trap + title focus. Also: files are stored as raw bytes where IndexedDB refuses Blobs (Safari Private Browsing, WebKit test browsers), the cause of the 10 WebKit-only CI failures.
 - 2026-12-20 (session 2, cont.): Photos stored at 2048 px (thumbs 720); transparent cut-outs encoded as WebP on Safari via WebAssembly libwebp; cut-out edge halo removal. Free-only 3D guide. Independent code review saved to docs/review/ (4 critical, 6 high findings being fixed next).
