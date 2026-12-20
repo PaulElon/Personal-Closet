@@ -4,7 +4,7 @@ import { IconDownload, IconShare, IconUpload } from '../components/Icons';
 import { ConfirmSheet, Progress, ScreenHeader, Segmented } from '../components/ui';
 import { BackupError, backupFileName, exportBackup, importBackup, type ImportResult } from '../lib/backup';
 import { getDatabase, getSetting, setSetting } from '../lib/repo';
-import { formatBytes, isIOS, isStandalone, shareOrDownload } from '../lib/platform';
+import { canShareFiles, downloadBlob, formatBytes, isIOS, isStandalone, shareFileNow } from '../lib/platform';
 import { hasSampleItems, removeSampleCloset } from '../lib/sample';
 import { requestPersistence, storageInfo, type StorageInfo } from '../lib/storage';
 
@@ -13,6 +13,8 @@ export function Settings() {
   const { toast } = useApp();
   const [includeModels, setIncludeModels] = useState(true);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
+  // A finished backup waiting for the user's tap on "Share backup" (iOS needs a fresh tap to open the share sheet).
+  const [prepared, setPrepared] = useState<{ file: File; summary: string } | null>(null);
   const [importProgress, setImportProgress] = useState<number | null>(null);
   const [importMode, setImportMode] = useState<'merge' | 'replace'>('merge');
   const [pendingImport, setPendingImport] = useState<File | null>(null);
@@ -36,12 +38,17 @@ export function Settings() {
 
   async function doExport() {
     setExportProgress(0);
+    setPrepared(null);
     try {
       const { blob, manifest } = await exportBackup({ includeModels, appVersion: __APP_VERSION__, onProgress: setExportProgress });
-      const result = await shareOrDownload(blob, backupFileName());
-      if (result !== 'cancelled') {
+      const file = new File([blob], backupFileName(), { type: 'application/zip' });
+      const summary = `${manifest.counts.items} items, ${manifest.counts.outfits} outfits (${formatBytes(blob.size)})`;
+      if (canShareFiles(file)) {
+        setPrepared({ file, summary });
+      } else {
+        downloadBlob(blob, file.name);
         await setSetting('lastBackupAt', new Date().toISOString());
-        toast(`Backup ready: ${manifest.counts.items} items, ${manifest.counts.outfits} outfits (${formatBytes(blob.size)}).`);
+        toast(`Backup downloaded: ${summary}.`);
       }
     } catch (e) {
       toast(e instanceof Error ? e.message : 'The backup couldn’t be created.');
@@ -49,6 +56,24 @@ export function Settings() {
       setExportProgress(null);
       refresh();
     }
+  }
+
+  function sharePrepared() {
+    if (!prepared) return;
+    const { file } = prepared;
+    // Called straight from the tap, before any await, so iOS allows the share sheet.
+    void shareFileNow(file).then(async (result) => {
+      if (result === 'cancelled') return;
+      if (result === 'shared') {
+        await setSetting('lastBackupAt', new Date().toISOString());
+        toast('Backup shared. Keep it somewhere safe, like Files or iCloud Drive.');
+      } else {
+        downloadBlob(file, file.name);
+        toast('The share sheet didn’t open, so the backup was downloaded instead. Check that it’s in Files › Downloads.');
+      }
+      setPrepared(null);
+      refresh();
+    });
   }
 
   async function doImport(file: File, mode: 'merge' | 'replace') {
@@ -118,6 +143,21 @@ export function Settings() {
             />
           </div>
           {exportProgress !== null && <Progress value={exportProgress} label="Backup progress" />}
+          {prepared && (
+            <div className="grid gap-3 rounded-2xl bg-[var(--color-surface)] p-4" role="status">
+              <p className="m-0 text-[15px]">
+                <strong>Backup ready:</strong> {prepared.summary}. Share it to Files, iCloud Drive or AirDrop to keep it.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="btn btn-primary" onClick={sharePrepared}>
+                  <IconShare size={18} /> Share backup
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={() => setPrepared(null)}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          )}
           {importProgress !== null && <Progress value={importProgress} label="Import progress" />}
           {lastImport && (
             <p className="meta text-[14px]" data-testid="import-result">

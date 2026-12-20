@@ -27,20 +27,19 @@ export function downloadBlob(blob: Blob, fileName: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-/** Share sheet on iPhone/iPad (AirDrop, Files, Messages); download elsewhere. */
-export async function shareOrDownload(blob: Blob, fileName: string): Promise<'shared' | 'downloaded' | 'cancelled'> {
-  const file = new File([blob], fileName, { type: blob.type || 'application/octet-stream' });
-  if (canShareFiles(file)) {
-    try {
-      await navigator.share({ files: [file], title: fileName });
-      return 'shared';
-    } catch (e) {
-      if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
-      // Fall through to download if sharing isn't permitted (e.g. no user gesture).
-    }
+/**
+ * Opens the share sheet for a file that is already prepared. Must be called directly from a tap handler with
+ * no awaits before it: iOS only allows navigator.share() during the tap's short-lived user activation, so a
+ * share started after a long export fails (review H1).
+ */
+export async function shareFileNow(file: File): Promise<'shared' | 'cancelled' | 'failed'> {
+  try {
+    await navigator.share({ files: [file], title: file.name });
+    return 'shared';
+  } catch (e) {
+    if (e instanceof DOMException && e.name === 'AbortError') return 'cancelled';
+    return 'failed';
   }
-  downloadBlob(blob, fileName);
-  return 'downloaded';
 }
 
 export function formatBytes(n: number): string {
