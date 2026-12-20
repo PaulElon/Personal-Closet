@@ -170,7 +170,7 @@ export function ItemForm({
     <div className="grid gap-5 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start md:gap-8">
       {/* Image */}
       <div className="grid gap-3 md:sticky md:top-6">
-        <div className="tile-img" style={{ aspectRatio: '4 / 5' }}>
+        <div className="tile-img mx-auto h-[min(38dvh,420px)] max-w-full md:h-auto md:w-full" style={{ aspectRatio: '4 / 5' }}>
           {previewUrl ? (
             <img src={previewUrl} alt="" className={showCutout ? 'img-contain' : 'img-cover'} />
           ) : (
@@ -185,7 +185,7 @@ export function ItemForm({
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap justify-center gap-2 md:justify-start">
           {images.photo && !images.cutout && (
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void runRemoveBackground()} disabled={busy}>
               <IconWand size={18} /> Remove background
