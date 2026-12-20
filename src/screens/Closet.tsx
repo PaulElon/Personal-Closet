@@ -6,7 +6,7 @@ import { ItemImage } from '../components/ItemImage';
 import { PersonPills } from '../components/PersonPills';
 import { EmptyState, ScreenHeader } from '../components/ui';
 import { useItems } from '../lib/hooks';
-import { navigate } from '../lib/router';
+import { navigate, useScrollRestore } from '../lib/router';
 import { loadSampleCloset } from '../lib/sample';
 import { SLOTS, categoryOf } from '../lib/taxonomy';
 import type { Item, SlotId } from '../lib/types';
@@ -56,6 +56,7 @@ export function Closet() {
   const slotsPresent = useMemo(() => new Set((items ?? []).map((i) => categoryOf(i.category).slot)), [items]);
   const ownerForAdd = owner === 'all' ? undefined : owner;
 
+  useScrollRestore(!!items && !!people);
   if (!items || !people) return null;
 
   return (

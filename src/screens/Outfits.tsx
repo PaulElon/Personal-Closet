@@ -6,7 +6,7 @@ import { PersonPills } from '../components/PersonPills';
 import { EmptyState, ScreenHeader } from '../components/ui';
 import { useItems, useOutfits } from '../lib/hooks';
 import { updateOutfit } from '../lib/repo';
-import { navigate } from '../lib/router';
+import { navigate, useScrollRestore } from '../lib/router';
 import { OCCASIONS } from '../lib/taxonomy';
 import type { Occasion } from '../lib/types';
 
@@ -28,6 +28,7 @@ export function Outfits() {
     [outfits, who, favOnly, occasion]
   );
 
+  useScrollRestore(!!outfits && !!items && !!people);
   if (!outfits || !items || !people) return null;
   const lookbookPerson = who !== 'all' ? who : activePerson?.id;
 

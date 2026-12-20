@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 // Tiny hash router: works from any sub-path (GitHub Pages) and inside an installed Home Screen app
 // without server rewrites. Routes look like #/closet, #/item/<id>, #/dress?outfit=<id>.
@@ -34,17 +34,48 @@ export function routeChanges(): number {
   return changes;
 }
 
+// Scroll positions per screen, restored when coming Back to it (review M3). The browser's own restoration
+// can't work here: screens render their lists only after IndexedDB answers.
+const routeKey = (r: Route) => `${r.path}?${r.query.toString()}`;
+const scrollPositions = new Map<string, number>();
+let cameBack = false;
+
 function sync() {
   const next = parseHash(window.location.hash);
   if (next.path === current.path && next.query.toString() === current.query.toString()) return;
+  scrollPositions.set(routeKey(current), window.scrollY);
   current = next;
   changes++;
   listeners.forEach((l) => l());
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('hashchange', sync);
-  window.addEventListener('popstate', sync);
+  if ('scrollRestoration' in window.history) window.history.scrollRestoration = 'manual';
+  // Back between hash URLs fires popstate and then hashchange; only a hashchange that actually changes the
+  // route (a typed or linked URL) counts as fresh navigation.
+  window.addEventListener('hashchange', () => {
+    const before = current;
+    sync();
+    if (current !== before) cameBack = false;
+  });
+  window.addEventListener('popstate', () => {
+    cameBack = true;
+    sync();
+    window.scrollTo({ top: 0 });
+  });
+}
+
+/**
+ * Restores this screen's scroll position after Back, once its content is on screen (`ready`).
+ * Screens that open fresh (not via Back) start at the top.
+ */
+export function useScrollRestore(ready: boolean): void {
+  useEffect(() => {
+    if (!ready || !cameBack) return;
+    cameBack = false;
+    const y = scrollPositions.get(routeKey(current));
+    if (y) requestAnimationFrame(() => window.scrollTo({ top: y }));
+  }, [ready]);
 }
 
 function subscribe(l: () => void) {
@@ -64,6 +95,7 @@ function depth(): number {
 }
 
 export function navigate(to: string, opts: { replace?: boolean } = {}): void {
+  cameBack = false;
   const hash = to.startsWith('#') ? to : `#${to}`;
   if (opts.replace) window.history.replaceState({ depth: depth() }, '', hash);
   else if (window.location.hash !== hash) window.history.pushState({ depth: depth() + 1 }, '', hash);

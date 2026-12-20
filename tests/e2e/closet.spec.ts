@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixture, onboard, tab, trackErrors } from './helpers';
+import { fixture, loadSamples, onboard, tab, trackErrors } from './helpers';
 
 test('onboarding creates both people and persists across reloads', async ({ page }) => {
   const errors = trackErrors(page);
@@ -240,4 +240,20 @@ test('one pick in the color picker adds one color, even though iOS reports every
   await pick(['#10a040']);
   await expect(chips).toHaveCount(before + 2);
   expect(errors).toEqual([]);
+});
+
+test('Back from an item returns to the same place in the closet (M3)', async ({ page }) => {
+  await onboard(page, ['Paul']);
+  await loadSamples(page);
+  await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight }));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(150);
+  const y = await page.evaluate(() => window.scrollY);
+  const grid = page.getByRole('list', { name: 'Closet items' });
+  // The last tile is on screen when scrolled to the bottom (clicking an off-screen tile would scroll first).
+  await grid.getByRole('button').last().click();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(50);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(grid).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(y - 40);
 });
