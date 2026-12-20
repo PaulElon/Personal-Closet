@@ -204,6 +204,7 @@ export class ModelViewer {
   }
 
   private resize(): void {
+    if (this.snapshotting) return;
     const w = Math.max(1, this.container.clientWidth);
     const h = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(w, h, false);
@@ -523,6 +524,7 @@ export class ModelViewer {
 
   /** Front-facing PNG (transparent background) for thumbnails and the lookbook. */
   private snapshotQueue: Promise<unknown> = Promise.resolve();
+  private snapshotting = false;
 
   /**
    * Renders the model into a transparent PNG. Calls are queued: a snapshot temporarily resizes the shared
@@ -544,48 +546,85 @@ export class ModelViewer {
     const prevRatio = this.renderer.getPixelRatio();
     const prevAuto = this.controls.autoRotate;
     this.controls.autoRotate = false;
-
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    this.fitCamera(true);
-    this.renderer.render(this.scene, this.camera);
-    if (this.isSplatContent) {
-      // Spark sorts splats in a worker for the new camera and streams detail in; keep rendering until
-      // the frame has content and has stopped filling in (at least 4 frames, at most 4 s).
-      let prev = this.drawnCoverage();
-      for (let i = 0; i < 40; i++) {
-        await new Promise((r) => setTimeout(r, 100));
-        this.renderer.render(this.scene, this.camera);
-        const cov = this.drawnCoverage();
-        if (i >= 3 && cov > 0.002 && cov <= prev * 1.01) break;
-        prev = Math.max(prev, cov);
-      }
+    // Hold container resizes until the capture is done: a resize mid-capture would clear the frame.
+    this.snapshotting = true;
+    try {
+      this.renderer.setPixelRatio(1);
+      this.renderer.setSize(width, height, false);
+      this.camera.aspect = width / height;
+      this.camera.updateProjectionMatrix();
+      this.fitCamera(true);
       this.renderer.render(this.scene, this.camera);
+      if (this.isSplatContent) {
+        // Spark sorts splats in a worker for the new camera and streams detail in; keep rendering until
+        // the frame has content and has stopped filling in (at least 4 frames, at most 4 s).
+        let prev = this.drawnCoverage();
+        for (let i = 0; i < 40; i++) {
+          await new Promise((r) => setTimeout(r, 100));
+          this.renderer.render(this.scene, this.camera);
+          const cov = this.drawnCoverage();
+          if (i >= 3 && cov > 0.002 && cov <= prev * 1.01) break;
+          prev = Math.max(prev, cov);
+        }
+      }
+      // Read the pixels right after rendering, in the same task. canvas.toBlob() on a WebGL canvas may read the
+      // drawing buffer later (WebKit does), after it was presented and cleared, giving a blank poster.
+      this.renderer.render(this.scene, this.camera);
+      const frame = this.readFrame();
+      return await new Promise<Blob>((resolve, reject) =>
+        frame.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not capture the 3D view.'))), 'image/png')
+      );
+    } finally {
+      this.snapshotting = false;
+      this.renderer.setPixelRatio(prevRatio);
+      this.renderer.setSize(prevW / prevRatio, prevH / prevRatio, false);
+      this.camera.aspect = prevAspect;
+      this.camera.updateProjectionMatrix();
+      this.fitCamera(false);
+      this.camera.position.copy(prevPos);
+      this.controls.target.copy(prevTarget);
+      this.controls.autoRotate = prevAuto;
+      this.controls.update();
+      this.resize();
     }
-    // toBlob snapshots the drawing buffer synchronously, so it must directly follow a render.
-    const blob = await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Could not capture the 3D view.'))), 'image/png')
-    );
-
-    this.renderer.setPixelRatio(prevRatio);
-    this.renderer.setSize(prevW / prevRatio, prevH / prevRatio, false);
-    this.camera.aspect = prevAspect;
-    this.camera.updateProjectionMatrix();
-    this.fitCamera(false);
-    this.camera.position.copy(prevPos);
-    this.controls.target.copy(prevTarget);
-    this.controls.autoRotate = prevAuto;
-    this.controls.update();
-    this.resize();
-    return blob;
   }
 
   /** Fraction of non-transparent pixels in the current frame — used by tests to prove something rendered. */
   coverage(): number {
     this.renderNow();
     return this.drawnCoverage();
+  }
+
+  /** Copies the WebGL drawing buffer into a 2D canvas (flipped upright, alpha un-premultiplied). */
+  private readFrame(): HTMLCanvasElement {
+    const gl = this.renderer.getContext();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const px = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const premultiplied = gl.getContextAttributes()?.premultipliedAlpha !== false;
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    const ctx = out.getContext('2d');
+    if (!ctx) throw new Error('Could not capture the 3D view.');
+    const img = ctx.createImageData(w, h);
+    const dst = img.data;
+    const row = w * 4;
+    for (let y = 0; y < h; y++) {
+      const from = (h - 1 - y) * row;
+      const to = y * row;
+      for (let x = 0; x < row; x += 4) {
+        const a = px[from + x + 3]!;
+        const k = premultiplied && a > 0 && a < 255 ? 255 / a : 1;
+        dst[to + x] = px[from + x]! * k;
+        dst[to + x + 1] = px[from + x + 1]! * k;
+        dst[to + x + 2] = px[from + x + 2]! * k;
+        dst[to + x + 3] = a;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return out;
   }
 
   /** Samples the drawing buffer as it is right now (call in the same task as a render). */
