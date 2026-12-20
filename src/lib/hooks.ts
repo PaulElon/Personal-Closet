@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState } from 'react';
+import { localDate } from './ids';
 import { getBlob, getDatabase, live } from './repo';
 import type { Id, Item, Outfit, Person, WearEntry } from './types';
 
@@ -118,4 +119,39 @@ export function useMediaQuery(query: string): boolean {
     return () => mq.removeEventListener('change', onChange);
   }, [query]);
   return matches;
+}
+
+/**
+ * Today's local date (YYYY-MM-DD) that rolls over at midnight. iOS keeps Home Screen apps in memory
+ * overnight, so a date computed once at render would still say yesterday in the morning (review H5).
+ * Updates on a timer set for the next midnight and whenever the app becomes visible or focused again.
+ */
+export function useToday(): string {
+  const [today, setToday] = useState(() => localDate());
+  useEffect(() => {
+    let timer = 0;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      const now = new Date();
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+      timer = window.setTimeout(() => {
+        setToday(localDate());
+        schedule();
+      }, next.getTime() - now.getTime());
+    };
+    const wake = () => {
+      if (document.visibilityState !== 'visible') return;
+      setToday(localDate());
+      schedule();
+    };
+    schedule();
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('focus', wake);
+    };
+  }, []);
+  return today;
 }

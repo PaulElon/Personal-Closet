@@ -4,8 +4,8 @@ import { Collage } from '../components/Collage';
 import { IconLooks, IconMirror } from '../components/Icons';
 import { PersonPills } from '../components/PersonPills';
 import { Sheet } from '../components/ui';
-import { useItems, useOutfits, useWear } from '../lib/hooks';
-import { addDays, localDate, parseLocalDate } from '../lib/ids';
+import { useItems, useOutfits, useToday, useWear } from '../lib/hooks';
+import { addDays, parseLocalDate } from '../lib/ids';
 import { logWear, removeWear } from '../lib/repo';
 import { navigate } from '../lib/router';
 import type { Item, Outfit, OutfitPiece, WearEntry } from '../lib/types';
@@ -18,7 +18,7 @@ export function Today() {
   const outfits = useOutfits();
   const wear = useWear();
   const [planDay, setPlanDay] = useState<string | null>(null);
-  const today = localDate();
+  const today = useToday();
   const itemMap = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
   const outfitMap = useMemo(() => new Map((outfits ?? []).map((o) => [o.id, o])), [outfits]);
 

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useApp, useTitle } from '../app/state';
 import { Collage } from '../components/Collage';
 import { IconCheck, IconEdit, IconHeart, IconTrash } from '../components/Icons';
 import { ItemImage } from '../components/ItemImage';
 import { ConfirmSheet, EmptyState, ScreenHeader, Sheet } from '../components/ui';
-import { useItems, useOutfit, useWear } from '../lib/hooks';
+import { useItems, useOutfit, useToday, useWear } from '../lib/hooks';
 import { addDays, localDate, parseLocalDate } from '../lib/ids';
 import { deleteOutfit, logWear, saveOutfit, updateOutfit } from '../lib/repo';
 import { navigate } from '../lib/router';
@@ -18,7 +18,10 @@ export function OutfitDetail({ id }: { id: string }) {
   useTitle(outfit?.name ?? 'Outfit');
   const [confirm, setConfirm] = useState(false);
   const [planOpen, setPlanOpen] = useState(false);
+  const today = useToday();
   const [planDate, setPlanDate] = useState(() => addDays(localDate(), 1));
+  // A plan date that slipped into the past (app left open overnight) moves to tomorrow.
+  useEffect(() => setPlanDate((d) => (d < today ? addDays(today, 1) : d)), [today]);
   const itemMap = useMemo(() => new Map((items ?? []).map((i) => [i.id, i])), [items]);
 
   if (outfit === undefined || !items || !people) return null;
@@ -139,7 +142,7 @@ export function OutfitDetail({ id }: { id: string }) {
         <div className="grid gap-5">
           <label className="field">
             <span>Day</span>
-            <input className="input" type="date" value={planDate} min={localDate()} onChange={(e) => setPlanDate(e.target.value)} />
+            <input className="input" type="date" value={planDate} min={today} onChange={(e) => setPlanDate(e.target.value)} />
           </label>
           <button
             type="button"

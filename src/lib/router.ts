@@ -19,11 +19,18 @@ export function parseHash(hash: string): Route {
 
 let current = typeof window !== 'undefined' ? parseHash(window.location.hash) : parseHash('');
 const listeners = new Set<() => void>();
+let changes = 0;
+
+/** How many times the route has changed since launch (0 = still on the screen the app opened on). */
+export function routeChanges(): number {
+  return changes;
+}
 
 function sync() {
   const next = parseHash(window.location.hash);
   if (next.path === current.path && next.query.toString() === current.query.toString()) return;
   current = next;
+  changes++;
   listeners.forEach((l) => l());
 }
 

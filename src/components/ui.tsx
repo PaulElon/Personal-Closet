@@ -1,7 +1,19 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconBack, IconClose } from './Icons';
-import { goBack } from '../lib/router';
+import { goBack, routeChanges } from '../lib/router';
+
+// The screen the app opens on keeps the browser's default focus; after any navigation, the new screen's
+// title takes focus so screen-reader and keyboard users land on it instead of a removed node (review H6).
+function useFocusOnMount() {
+  const ref = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (routeChanges() === 0) return;
+    if (document.querySelector('[role="dialog"]')) return;
+    ref.current?.focus({ preventScroll: true });
+  }, []);
+  return ref;
+}
 
 export function ScreenHeader({
   title,
@@ -14,11 +26,14 @@ export function ScreenHeader({
   back?: string;
   actions?: ReactNode;
 }) {
+  const titleRef = useFocusOnMount();
   if (!back) {
     return (
       <header className="mb-5">
         <div className="flex items-end justify-between gap-3">
-          <h1 className="screen-title min-w-0">{title}</h1>
+          <h1 ref={titleRef} tabIndex={-1} className="screen-title min-w-0">
+            {title}
+          </h1>
           {actions && <div className="flex flex-none items-center gap-2 pb-1">{actions}</div>}
         </div>
         {subtitle && <div className="meta mt-1.5">{subtitle}</div>}
@@ -33,13 +48,18 @@ export function ScreenHeader({
         </button>
         <div className="flex items-center gap-2">{actions}</div>
       </div>
-      <h1 className="screen-title">{title}</h1>
+      <h1 ref={titleRef} tabIndex={-1} className="screen-title">
+        {title}
+      </h1>
       {subtitle && <div className="meta mt-1.5">{subtitle}</div>}
     </header>
   );
 }
 
-/** Bottom sheet on phones, centered dialog on iPad/desktop. Escape and backdrop tap close it. */
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let openSheets = 0;
+
+/** Bottom sheet on phones, centered dialog on iPad/desktop. Escape and backdrop tap close it. Focus stays inside. */
 export function Sheet({
   open,
   onClose,
@@ -55,23 +75,57 @@ export function Sheet({
 }) {
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
+  // Parents usually pass an inline onClose; keeping it in a ref means a parent re-render (e.g. typing in a
+  // field inside the sheet) doesn't re-run the open/close effect and yank focus away (review C3).
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     const prev = document.activeElement as HTMLElement | null;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onCloseRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || !ref.current) return;
+      // Keep keyboard focus inside the dialog (aria-modal).
+      const focusables = [...ref.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) {
+        e.preventDefault();
+        ref.current.focus();
+        return;
+      }
+      const first = focusables[0]!;
+      const last = focusables[focusables.length - 1]!;
+      const active = document.activeElement;
+      if (!ref.current.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      } else if (e.shiftKey && (active === first || active === ref.current)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener('keydown', onKey);
     const t = window.setTimeout(() => ref.current?.focus(), 30);
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    // Hide the app behind the sheet from screen readers and taps (the sheet is portalled outside #root).
+    const appRoot = document.getElementById('root');
+    openSheets++;
+    if (appRoot) appRoot.inert = true;
     return () => {
       document.removeEventListener('keydown', onKey);
       window.clearTimeout(t);
       document.body.style.overflow = prevOverflow;
+      openSheets--;
+      if (appRoot && openSheets === 0) appRoot.inert = false;
       prev?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return createPortal(
     <>
@@ -128,7 +182,7 @@ export function ConfirmSheet({
         </button>
         <button
           type="button"
-          className={danger ? 'btn btn-primary !bg-[var(--color-danger)] !text-white' : 'btn btn-primary'}
+          className={danger ? 'btn btn-primary !bg-[var(--color-danger)] !text-[var(--color-on-danger)]' : 'btn btn-primary'}
           onClick={() => {
             onConfirm();
             onClose();
