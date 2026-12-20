@@ -1,0 +1,21 @@
+import 'fake-indexeddb/auto';
+import { expect, it } from 'vitest';
+import { ClosetDB } from '../../src/lib/db';
+import { createItem, createPerson, listWear, logWear, setDatabase, getItem, putBlob, collectGarbage, createItem as ci } from '../../src/lib/repo';
+it('probe: concurrent "wear today" double tap', async () => {
+  setDatabase(new ClosetDB('probe-' + Math.random()));
+  const p = await createPerson('A');
+  const i = await createItem({ ownerId: p.id, name: 'x', category: 't-shirt' });
+  await Promise.all([
+    logWear({ personId: p.id, date: '2026-12-20', kind: 'worn', itemIds: [i.id] }),
+    logWear({ personId: p.id, date: '2026-12-20', kind: 'worn', itemIds: [i.id] })
+  ]);
+  console.log('worn entries for one day:', (await listWear()).length, 'wearCount:', (await getItem(i.id))?.wearCount);
+});
+it('probe: GC racing a save in flight', async () => {
+  setDatabase(new ClosetDB('probe-' + Math.random()));
+  const blobId = await putBlob(new Blob(['photo']));
+  const removed = await collectGarbage(); // e.g. triggered by another screen's save/delete
+  await ci({ ownerId: 'shared', name: 'y', category: 't-shirt', photoBlobId: blobId });
+  console.log('GC removed in-flight blob:', removed);
+});

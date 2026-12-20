@@ -3,8 +3,10 @@ import { dominantColors } from './colors';
 // Browser image pipeline: decode → downscale → encode, plus color sampling.
 // iPhone photos can be 48 MP; everything stored is downscaled so a closet of hundreds of items stays small.
 
-export const PHOTO_MAX = 1600;
-export const THUMB_MAX = 600;
+// 2048 px keeps knit, weave and print detail sharp on a 3x iPad/iPhone screen when zoomed in;
+// thumbnails at 720 px stay crisp at 3x in 240 px grid cells.
+export const PHOTO_MAX = 2048;
+export const THUMB_MAX = 720;
 
 export async function decodeImage(blob: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(blob);
@@ -70,9 +72,29 @@ export async function canEncodeWebp(): Promise<boolean> {
   return webpSupport;
 }
 
+/**
+ * Encodes with libwebp compiled to WebAssembly (Apache-2.0, lazy ~300 KB) for browsers whose canvas can't
+ * write WebP (all Safari versions through 26.x). Used for transparent cut-outs, where the PNG fallback is
+ * typically 5–10x larger. Returns null if the encoder can't load (e.g. offline before first use).
+ */
+async function encodeWebpWasm(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const { default: encodeWebp } = await import('@jsquash/webp/encode');
+    // Lossless alpha keeps cut-out edges exact; sharp YUV avoids color bleed along fabric edges.
+    const buf = await encodeWebp(pixels, { quality, alpha_quality: 100, use_sharp_yuv: 1, method: 4 });
+    return new Blob([buf], { type: 'image/webp' });
+  } catch {
+    return null;
+  }
+}
+
 export async function encode(canvas: HTMLCanvasElement, alpha: boolean): Promise<Blob> {
-  if (await canEncodeWebp()) return canvasToBlob(canvas, 'image/webp', alpha ? 0.9 : 0.85);
-  return alpha ? canvasToBlob(canvas, 'image/png') : canvasToBlob(canvas, 'image/jpeg', 0.86);
+  if (await canEncodeWebp()) return canvasToBlob(canvas, 'image/webp', alpha ? 0.9 : 0.86);
+  if (alpha) return (await encodeWebpWasm(canvas, 90)) ?? canvasToBlob(canvas, 'image/png');
+  return canvasToBlob(canvas, 'image/jpeg', 0.88);
 }
 
 export function hasTransparency(src: Source): boolean {
@@ -113,6 +135,12 @@ export async function processPhoto(file: Blob): Promise<ProcessedPhoto> {
 export async function processCutout(cutout: Blob): Promise<{ cutout: Blob; thumb: Blob; colors: string[] }> {
   const img = await decodeImage(cutout);
   const trimmed = trimTransparent(drawToCanvas(img, PHOTO_MAX));
+  const ctx = trimmed.getContext('2d', { willReadFrequently: true });
+  if (ctx) {
+    const pixels = ctx.getImageData(0, 0, trimmed.width, trimmed.height);
+    decontaminateEdges(pixels.data, trimmed.width, trimmed.height);
+    ctx.putImageData(pixels, 0, 0);
+  }
   const out = await encode(trimmed, true);
   const thumb = await encode(drawToCanvas(trimmed, THUMB_MAX), true);
   return { cutout: out, thumb, colors: sampleColors(trimmed) };
@@ -151,4 +179,93 @@ export function trimTransparent(canvas: HTMLCanvasElement, pad = 8): HTMLCanvasE
   out.height = h;
   out.getContext('2d')?.drawImage(canvas, minX, minY, w, h, 0, 0, w, h);
   return out;
+}
+
+/**
+ * Removes the background-colored halo from soft cut-out edges. A pixel with partial alpha still carries the
+ * old background in its RGB (observed = α·garment + (1−α)·background), so on a new backdrop it shows a fringe.
+ * We estimate the garment color at each edge pixel by growing the colors of fully opaque neighbors outward
+ * (layer by layer, up to `radius` px), then blend toward that estimate: low-alpha pixels take mostly the
+ * estimate, near-opaque pixels keep most of their own texture. Fully transparent pixels are left alone.
+ * Mutates `data` (RGBA). Works only on the edge band, so it stays fast on 2048 px images.
+ */
+export function decontaminateEdges(data: Uint8ClampedArray, width: number, height: number, radius = 6): void {
+  const n = width * height;
+  const OPAQUE = 250;
+  // 0 = no estimate, 1 = estimate known (opaque source or assigned in an earlier layer).
+  const known = new Uint8Array(n);
+  const est = new Uint8ClampedArray(n * 3);
+  let frontier: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = data[i * 4 + 3]!;
+    if (a >= OPAQUE) {
+      known[i] = 1;
+      est[i * 3] = data[i * 4]!;
+      est[i * 3 + 1] = data[i * 4 + 1]!;
+      est[i * 3 + 2] = data[i * 4 + 2]!;
+    }
+  }
+  // Seed: soft pixels touching an opaque pixel.
+  const isSoft = (i: number) => {
+    const a = data[i * 4 + 3]!;
+    return a > 0 && a < OPAQUE;
+  };
+  const neighbors = (i: number, cb: (j: number) => void) => {
+    const x = i % width;
+    const y = (i - x) / width;
+    for (let dy = -1; dy <= 1; dy++) {
+      const yy = y + dy;
+      if (yy < 0 || yy >= height) continue;
+      for (let dx = -1; dx <= 1; dx++) {
+        const xx = x + dx;
+        if ((dx === 0 && dy === 0) || xx < 0 || xx >= width) continue;
+        cb(yy * width + xx);
+      }
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    if (!isSoft(i)) continue;
+    let touches = false;
+    neighbors(i, (j) => {
+      if (data[j * 4 + 3]! >= OPAQUE) touches = true;
+    });
+    if (touches) frontier.push(i);
+  }
+  const queued = new Uint8Array(n);
+  for (const i of frontier) queued[i] = 1;
+  for (let layer = 0; layer < radius && frontier.length; layer++) {
+    const assigned: number[] = [];
+    for (const i of frontier) {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let c = 0;
+      neighbors(i, (j) => {
+        if (!known[j]) return;
+        r += est[j * 3]!;
+        g += est[j * 3 + 1]!;
+        b += est[j * 3 + 2]!;
+        c++;
+      });
+      if (!c) continue;
+      est[i * 3] = r / c;
+      est[i * 3 + 1] = g / c;
+      est[i * 3 + 2] = b / c;
+      assigned.push(i);
+    }
+    const next: number[] = [];
+    for (const i of assigned) {
+      known[i] = 1;
+      const a = data[i * 4 + 3]! / 255;
+      const keep = a * a; // how much of the observed color to keep
+      for (let k = 0; k < 3; k++) data[i * 4 + k] = est[i * 3 + k]! * (1 - keep) + data[i * 4 + k]! * keep;
+      neighbors(i, (j) => {
+        if (!queued[j] && isSoft(j)) {
+          queued[j] = 1;
+          next.push(j);
+        }
+      });
+    }
+    frontier = next;
+  }
 }

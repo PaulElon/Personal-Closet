@@ -2,7 +2,7 @@
   "name": "personal-closet",
   "private": true,
   "version": "0.2.0",
-  "description": "Personal Closet \u2014 installable iPhone/iPad web app to catalog every wearable item, upload 3D models of each person, and build/swipe outfits.",
+  "description": "Personal Closet — installable iPhone/iPad web app to catalog every wearable item, upload 3D models of each person, and build/swipe outfits.",
   "type": "module",
   "scripts": {
     "predev": "node scripts/copy-decoders.mjs",
@@ -23,6 +23,7 @@
     "@fontsource-variable/bodoni-moda": "^5.3.1",
     "@fontsource-variable/hanken-grotesk": "^5.3.1",
     "@imgly/background-removal": "1.7.0",
+    "@jsquash/webp": "^1.5.0",
     "@sparkjsdev/spark": "2.4.0",
     "dexie": "4.4.7",
     "dexie-react-hooks": "4.4.0",

@@ -14,7 +14,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 | Closet: batch photo add, camera, paste cut-out, no-photo items | Done | `closet.spec` batch add |
 | 69 categories, colors (auto), seasons, occasions, brand/size/material/notes | Done | `taxonomy.test`, `colors.test` |
 | Favorites, laundry flag, search, filters, sort | Done | `closet.spec` |
-| On-device background removal with undo | Done, needs network on first use | `bg.spec` (CI only) |
+| On-device background removal with undo; halo-free edges; WebP storage on Safari | Done, needs network on first use | `bg.spec` (CI only), `images.test`, `closet.spec` WebP test |
 | 3D: GLB/glTF, USDZ/USD, OBJ, PLY mesh, Gaussian splats (PLY/SPZ/SPLAT/KSPLAT/SOG) | Done (GLB, USDZ, splat PLY covered by tests) | `model.spec` |
 | 3D viewer controls, poster capture, AR Quick Look (USDZ, iOS) | Done | `model.spec` (poster coverage) |
 | Contact shadows, "as scanned" lighting (auto for phone scans), max anisotropy, Retina density | Done | `model.spec` lighting test + stage screenshots |
@@ -42,6 +42,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 
 ## Changelog
 
+- 2026-12-20 (session 2, cont.): Photos stored at 2048 px (thumbs 720); transparent cut-outs encoded as WebP on Safari via WebAssembly libwebp; cut-out edge halo removal. Free-only 3D guide. Independent code review saved to docs/review/ (4 critical, 6 high findings being fixed next).
 - 2026-12-20 (session 2, cont.): Realism merged. Soft baked contact shadows (drawn under splats, not over them); "As scanned" unlit display for phone scans with a Studio light option; max anisotropic filtering; up to 3x pixel density. Splat posters wait until sorting settles (fixed 0.7% blank posters on iPhone). Person screen: stage fits between title and tab bar so feet and floor are visible; visible "Lighting" label; brightness slider also refreshes the poster from the keyboard.
 - 2026-12-20 (session 2): Repo created and pushed (public, free Pages). Started realism branch: contact shadows, as-scanned lighting, anisotropy, Retina density, textured scan fixture. Wrote HANDOFF.md. Owner requirement recorded: 100% free and open source, no sign-ups.
 - 2026-12-20: v1 built: data layer, closet, batch add, background removal, 3D viewer (meshes + splats), outfit builder, swipe deck, Today/planning, backup/merge, PWA, docs, CI. Fixed during QA: rails could select a card mid-animation (now only user scrolls select); splat posters captured before sorting finished (now waits for pixels).

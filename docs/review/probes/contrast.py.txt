@@ -1,0 +1,22 @@
+def lum(h):
+    h=h.lstrip('#'); r,g,b=[int(h[i:i+2],16)/255 for i in (0,2,4)]
+    f=lambda c: c/12.92 if c<=0.03928 else ((c+0.055)/1.055)**2.4
+    return 0.2126*f(r)+0.7152*f(g)+0.0722*f(b)
+def cr(a,b):
+    la,lb=lum(a),lum(b); hi,lo=max(la,lb),min(la,lb); return (hi+0.05)/(lo+0.05)
+def mix(a,b,t):  # t fraction of a
+    a=a.lstrip('#'); b=b.lstrip('#')
+    return '#'+''.join('%02x'%round(int(a[i:i+2],16)*t+int(b[i:i+2],16)*(1-t)) for i in (0,2,4))
+L=dict(plaster='#eef0f2',deep='#e2e6eb',surface='#ffffff',ink='#18223a',inksoft='#2c3954',muted='#5b6475',line='#d3d9e1',brass='#a07a2c',brassb='#c39a45',danger='#b3261e')
+D=dict(plaster='#121a2c',deep='#0d1422',surface='#1b2438',ink='#e9edf4',inksoft='#c9d1df',muted='#9aa5b8',line='#2f3a52',brass='#d1a64e',brassb='#e2bd6c',danger='#ff8a80')
+for name,T in (('LIGHT',L),('DARK',D)):
+    print('==',name)
+    pairs=[('ink','plaster'),('ink','surface'),('muted','plaster'),('muted','surface'),('muted','deep'),('brass','plaster'),('brass','surface'),('danger','plaster'),('danger','surface'),('plaster','ink'),('brassb','ink'),('line','plaster'),('line','surface'),('surface','plaster')]
+    for a,b in pairs: print(f'{a:8s} on {b:8s}: {cr(T[a],T[b]):.2f}')
+    print(f'white on danger: {cr("#ffffff",T["danger"]):.2f}')
+    print(f'danger on mix(danger40%,plaster) border: {cr(mix(T["danger"],T["plaster"],0.4),T["plaster"]):.2f}')
+    # disabled btn opacity .45: primary text plaster over ink at 45% on plaster
+    bg=mix(T['ink'],T['plaster'],0.45); fg=mix(T['plaster'],T['plaster'],1)
+    print(f'disabled primary (ink bg@45% over plaster) text plaster: {cr(mix(T["plaster"],T["plaster"],0.45), bg):.2f}')
+    # badge muted on surface 90%
+    print(f'brass on badge(surface90%/surface tile): {cr(T["brass"],T["surface"]):.2f}')

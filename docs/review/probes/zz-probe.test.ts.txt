@@ -1,0 +1,13 @@
+import { expect, it } from 'vitest';
+import { groupBySlot, shuffle } from '../../src/lib/outfit';
+import type { Item } from '../../src/lib/types';
+const mk = (id: string, category: string): Item => ({ id, ownerId: 'p', name: id, category, colors: [], seasons: [], occasions: [], tags: [], favorite: false, wearCount: 0, createdAt: 1, updatedAt: 1 });
+it('probe: closet with dresses + skirts but no tops', () => {
+  const by = groupBySlot([mk('d1', 'dress'), mk('s1', 'skirt'), mk('sh', 'sneakers')]);
+  let bad = 0;
+  for (let i = 0; i < 1000; i++) {
+    const s = shuffle({}, by);
+    if (!s.onepiece?.length && !s.top?.length) bad++;
+  }
+  console.log('no-core outfits out of 1000:', bad);
+});

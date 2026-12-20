@@ -85,3 +85,55 @@ test('add photos in one batch, edit, favorite and delete items', async ({ page }
 
   expect(errors).toEqual([]);
 });
+
+test('transparent photos are stored as WebP even where the canvas cannot write WebP (Safari)', async ({ page }) => {
+  const errors = trackErrors(page);
+  // Behave like Safari: canvas.toBlob ignores 'image/webp' and returns PNG.
+  await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.toBlob;
+    HTMLCanvasElement.prototype.toBlob = function (cb: BlobCallback, type?: string, q?: number) {
+      return orig.call(this, cb, type === 'image/webp' ? 'image/png' : type, q);
+    };
+  });
+  await onboard(page, ['Paul']);
+  // A garment already lifted from its background (as the iOS Photos app does): transparent PNG.
+  const png = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 900;
+    c.height = 1200;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#7a1f2b';
+    ctx.beginPath();
+    ctx.roundRect(150, 120, 600, 960, 80);
+    ctx.fill();
+    const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), 'image/png'));
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (const b of bytes) s += String.fromCharCode(b);
+    return btoa(s);
+  });
+  await tab(page, 'Closet');
+  await page.getByRole('button', { name: 'Add items' }).click();
+  await page.getByTestId('add-photos-input').setInputFiles([{ name: 'lifted.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') }]);
+  // One photo opens the single-item screen.
+  await expect(page.getByRole('heading', { name: 'New item' })).toBeVisible();
+  await expect(page.getByLabel('Name')).toHaveValue(/burgundy/i);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Added 1 item to the closet.')).toBeVisible();
+
+  const types = await page.evaluate(
+    (dbName) =>
+      new Promise<string[]>((resolve, reject) => {
+        const req = indexedDB.open(dbName);
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const all = req.result.transaction('blobs').objectStore('blobs').getAll();
+          all.onsuccess = () => resolve((all.result as { type: string }[]).map((b) => b.type));
+        };
+      }),
+    'personal-closet'
+  );
+  expect(types.length).toBeGreaterThanOrEqual(2);
+  expect(types.every((t) => t === 'image/webp')).toBe(true);
+  expect(errors).toEqual([]);
+});

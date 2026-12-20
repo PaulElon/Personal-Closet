@@ -36,3 +36,10 @@ Owner requirement: "100% for free. All open source stuff… not signing up for a
 ### 009 Contact shadows and "as scanned" lighting for realism — 2026-12-20
 Phone scans bake real light into their color textures; relighting them with PBR lights double-shades them and looks plastic (scanning apps show captures unlit by default for this reason). Shadow maps on a transparent stage gave hard, aliased edges.
 → Textured meshes without normal/roughness/metalness maps display unlit ("As scanned", `toneMapped:false`); users can switch to "Studio light". A baked, blurred contact shadow (rendered once per load/orientation) anchors the model; splats get a soft radial blob drawn before them because they don't write depth. Consequences: no per-frame shadow cost; lighting choice is stored per person in `viewer.lighting`.
+
+### 010 Photos at 2048 px; WebP everywhere, including Safari via WebAssembly — 2026-12-20
+Safari (through iOS 26.4) can't encode WebP from a canvas, so transparent cut-outs fell back to PNG, 5–10x larger. Owner asked for the highest detail.
+→ Photos up to 2048 px, thumbnails 720 px. Where the canvas can't write WebP, transparent images are encoded with libwebp compiled to WebAssembly (`@jsquash/webp`, Apache-2.0, ~300 KB, lazy, cached by the service worker after first use); opaque photos use JPEG 0.88. If the encoder can't load (offline before first use) PNG is used. Cut-out edges are color-decontaminated (`decontaminateEdges`) so no background halo shows on new backdrops.
+
+### 011 Accepted audit finding: zod inside @imgly/background-removal — 2026-12-20
+`npm audit --omit=dev` reports zod < 4.6.6 (memory exhaustion validating oversized collections) via `@imgly/background-removal`. IMG.LY bundles its own zod copy into its dist and only validates the fixed config object this app passes; no user data reaches it. `npm audit fix --force` would downgrade IMG.LY to 1.1.5. → Accepted; revisit when IMG.LY updates.
