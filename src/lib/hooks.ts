@@ -54,11 +54,17 @@ async function acquire(id: string): Promise<string | null> {
   }
   let p = pending.get(id);
   if (!p) {
-    p = getBlob(id).then((b) => (b ? URL.createObjectURL(b) : null));
+    // A failed read must not stay cached, or that image would be broken until the app reloads (review L5).
+    p = getBlob(id)
+      .then((b) => (b ? URL.createObjectURL(b) : null))
+      .catch((e: unknown) => {
+        console.warn('Could not read a stored image', e);
+        return null;
+      });
     pending.set(id, p);
   }
   const url = await p;
-  pending.delete(id);
+  if (pending.get(id) === p) pending.delete(id);
   if (!url) return null;
   const again = urlCache.get(id);
   if (again) {
@@ -88,7 +94,9 @@ function release(id: string): void {
 }
 
 export function useBlobUrl(id: Id | undefined): string | undefined {
-  const [state, setState] = useState<{ id?: Id; url?: string }>({});
+  // Seed from the cache so an image already shown elsewhere appears on the first render, without
+  // flashing the placeholder drawing first (review M12).
+  const [state, setState] = useState<{ id?: Id; url?: string }>(() => (id && urlCache.has(id) ? { id, url: urlCache.get(id)!.url } : {}));
   useEffect(() => {
     if (!id) return;
     let cancelled = false;
@@ -106,7 +114,8 @@ export function useBlobUrl(id: Id | undefined): string | undefined {
       if (acquired) release(id);
     };
   }, [id]);
-  return state.id === id ? state.url : undefined;
+  if (!id) return undefined;
+  return state.id === id ? state.url : urlCache.get(id)?.url;
 }
 
 export function useMediaQuery(query: string): boolean {

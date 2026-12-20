@@ -10,7 +10,7 @@ export function ItemImage({ item, variant = 'thumb' }: { item: Item; variant?: '
   const url = useBlobUrl(blobId);
   const cat = categoryOf(item.category);
   if (blobId && url) {
-    return <img src={url} alt="" className={isCutout ? 'img-contain' : 'img-cover'} draggable={false} />;
+    return <img src={url} alt="" className={isCutout ? 'img-contain' : 'img-cover'} draggable={false} loading="lazy" decoding="async" />;
   }
   return <Silhouette kind={cat.silhouette} color={item.colors[0]} className="h-[72%] w-[72%]" />;
 }

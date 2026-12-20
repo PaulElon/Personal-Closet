@@ -207,3 +207,37 @@ test('works where IndexedDB refuses to store files (Safari Private Browsing, Web
   expect(await grid.locator('img').first().evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(100);
   expect(errors).toEqual([]);
 });
+
+test('one pick in the color picker adds one color, even though iOS reports every drag step (M4)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await onboard(page, ['Paul']);
+  await tab(page, 'Closet');
+  await page.getByRole('button', { name: 'Add items' }).click();
+  await page.getByTestId('add-photos-input').setInputFiles([fixture('photo-navy-tshirt.jpg')]);
+  await expect(page.getByRole('heading', { name: 'New item' })).toBeVisible();
+  const chips = page.getByRole('button', { name: /^Remove (?!background)/ });
+  await expect(chips.first()).toBeVisible();
+  const before = await chips.count();
+  const firstColor = await chips.first().getAttribute('aria-label');
+
+  // Simulate one open-drag-close of the picker: several input events, then change.
+  const pick = (values: string[]) =>
+    page.getByLabel('Add a color').evaluate((el: HTMLInputElement, vals: string[]) => {
+      const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      el.focus();
+      for (const v of vals) {
+        setValue.call(el, v);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      el.blur();
+    }, values);
+
+  await pick(['#ff0000', '#e08000', '#2050ff']);
+  await expect(chips).toHaveCount(before + 1);
+  // The detected colors are untouched.
+  await expect(chips.first()).toHaveAttribute('aria-label', firstColor!);
+  await pick(['#10a040']);
+  await expect(chips).toHaveCount(before + 2);
+  expect(errors).toEqual([]);
+});

@@ -110,6 +110,31 @@ export function ItemForm({
     };
   }, []);
 
+  // The iOS color picker fires an input event continuously while the user drags; one open-and-pick must add
+  // one color, updated live, not one per event (review M4). A pick "session" ends on the native change
+  // event (picker closed) or blur.
+  // Colors as they were when the current pick started (null = no pick in progress). Each input event writes
+  // base + the live color, so rapid events can't stack up or overwrite colors that were already there.
+  const picking = useRef<string[] | null>(null);
+  const colorInput = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const el = colorInput.current;
+    if (!el) return;
+    const end = () => {
+      picking.current = null;
+    };
+    el.addEventListener('change', end);
+    el.addEventListener('blur', end);
+    return () => {
+      el.removeEventListener('change', end);
+      el.removeEventListener('blur', end);
+    };
+  }, []);
+  const pickColor = (c: string) => {
+    const base = (picking.current ??= draftRef.current.colors);
+    set({ colors: base.length < 4 ? [...base, c] : [...base.slice(0, 3), c], colorsEdited: true });
+  };
+
   const { images } = draft;
   const showCutout = images.useCutout && !!images.cutout;
   const previewBlob = showCutout ? (images.cutoutThumb ?? images.cutout) : (images.photoThumb ?? images.photo);
@@ -295,9 +320,14 @@ export function ItemForm({
             <label className="chip cursor-pointer">
               <IconPlus size={16} /> Color
               <input
+                ref={colorInput}
                 type="color"
                 className="sr-only"
-                onChange={(e) => set({ colors: [...draft.colors, e.target.value].slice(0, 4), colorsEdited: true })}
+                aria-label="Add a color"
+                onFocus={() => {
+                  picking.current = null;
+                }}
+                onChange={(e) => pickColor(e.target.value)}
               />
             </label>
           </div>
