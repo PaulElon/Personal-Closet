@@ -30,3 +30,24 @@ test('opens offline after the first visit', async ({ page, context }, info) => {
   await expect(page.getByRole('button', { name: 'Start our closet' })).toBeVisible();
   await context.setOffline(false);
 });
+
+test('first launch offline right after install works, including the 3D stage', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Service worker offline check runs once, on desktop Chromium');
+  const failed: string[] = [];
+  page.on('requestfailed', (r) => failed.push(r.url()));
+  await page.goto('./');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  // The page is not controlled yet: this is the first offline launch after installing (or after an update).
+  await context.setOffline(true);
+  await page.reload();
+  await page.getByLabel('Your name').fill('Paul');
+  await page.getByRole('button', { name: 'Start our closet' }).click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'People' }).click();
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  await context.setOffline(false);
+  expect(failed).toEqual([]);
+});

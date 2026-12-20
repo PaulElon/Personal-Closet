@@ -42,9 +42,21 @@ export default defineConfig({
       },
       workbox: {
         // App shell + regular chunks are precached so the app opens offline.
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}'],
-        // Heavy, rarely-used chunks (3D splat renderer, background-removal runtime) are cached on first use instead.
-        globIgnores: ['**/spark-*.js', '**/bgremoval-*.js', '**/ort-*.js', '**/*.wasm'],
+        // The 3D decoders in public/decoders are precached too, so compressed scans open offline.
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,webmanifest}', 'decoders/**/*.wasm'],
+        // Cached on first use instead (CacheFirst below): the Gaussian-splat renderer (~2.8 MB), the background-removal
+        // library + ONNX runtime, all hashed WASM (ONNX, WebP encoder), three.js's own bundled copies of the Draco/Basis
+        // decoders (unused: engine.ts points the loaders at public/decoders) and Draco's asm.js fallback.
+        // scripts/check-build.mjs fails the build if anything the app shell or 3D engine imports statically is missing.
+        globIgnores: [
+          '**/spark.module-*.js',
+          '**/ort*.js',
+          '**/dist-*.js',
+          '**/assets/*.wasm',
+          '**/assets/draco_*',
+          '**/assets/basis_*',
+          '**/decoders/draco/draco_decoder.js'
+        ],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         navigateFallback: 'index.html',
         cleanupOutdatedCaches: true,
@@ -72,17 +84,10 @@ export default defineConfig({
     target: 'es2022',
     sourcemap: true,
     chunkSizeWarningLimit: 3000,
-    rollupOptions: {
-      output: {
-        manualChunks(id: string) {
-          if (id.includes('@sparkjsdev/spark')) return 'spark';
-          if (id.includes('@imgly/background-removal')) return 'bgremoval';
-          if (id.includes('onnxruntime-web')) return 'ort';
-          if (id.includes('node_modules/three/')) return 'three';
-          return undefined;
-        }
-      }
-    }
+    // No manualChunks: forcing modules into named chunks moved shared code (Vite's preload helper,
+    // three.js core) into the lazy background-removal / Spark chunks, which the app shell then imported
+    // statically, so the app failed to start offline (review C2). Natural splitting keeps lazy code lazy;
+    // tests/unit/build.test.ts checks that everything the shell and the 3D engine import is precached.
   },
   test: {
     environment: 'node',

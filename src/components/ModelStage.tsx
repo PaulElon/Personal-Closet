@@ -12,7 +12,13 @@ export interface StageHandle {
   viewer: () => ModelViewer | null;
 }
 
-type Status = { state: 'loading'; progress?: string } | { state: 'ready'; info: LoadInfo } | { state: 'error'; message: string };
+type Status =
+  | { state: 'loading'; progress?: string }
+  | { state: 'ready'; info: LoadInfo }
+  | { state: 'error'; message: string; retry?: boolean };
+
+/** Automatic recoveries from a lost GPU context allowed per minute before pausing (a big scan can exhaust iPhone memory repeatedly). */
+const MAX_AUTO_RECOVERIES = 2;
 
 export const ModelStage = forwardRef<
   StageHandle,
@@ -31,7 +37,9 @@ export const ModelStage = forwardRef<
   const host = useRef<HTMLDivElement>(null);
   const viewerRef = useRef<ModelViewer | null>(null);
   const [status, setStatus] = useState<Status>({ state: 'loading' });
-  const [lost, setLost] = useState(0);
+  // Bumped to recreate the WebGL viewer: after a lost GPU context, or when the user taps Try again.
+  const [generation, setGeneration] = useState(0);
+  const losses = useRef<number[]>([]);
   const [viewerReady, setViewerReady] = useState(0);
   const callbacks = useRef({ onLoaded, onError });
   callbacks.current = { onLoaded, onError };
@@ -46,29 +54,54 @@ export const ModelStage = forwardRef<
     viewer: () => viewerRef.current
   }));
 
-  // Create the WebGL viewer once per mount (and again after a lost GPU context).
+  // Create the WebGL viewer once per mount (and again after a lost GPU context or a retry).
   useEffect(() => {
     let disposed = false;
     let viewer: ModelViewer | null = null;
-    void import('../three/engine').then(({ ModelViewer }) => {
-      if (disposed || !host.current) return;
-      try {
-        viewer = new ModelViewer(host.current);
-      } catch {
-        setStatus({ state: 'error', message: '3D isn’t available on this device right now.' });
-        return;
-      }
-      viewer.onContextLost = () => setLost((n) => n + 1);
-      viewerRef.current = viewer;
-      setStatus({ state: 'loading' });
-      setViewerReady((n) => n + 1);
-    });
+    let onVisible: (() => void) | null = null;
+    import('../three/engine')
+      .then(({ ModelViewer }) => {
+        if (disposed || !host.current) return;
+        try {
+          viewer = new ModelViewer(host.current);
+        } catch {
+          setStatus({ state: 'error', message: '3D isn’t available on this device right now.', retry: true });
+          return;
+        }
+        viewer.onContextLost = () => {
+          const now = Date.now();
+          losses.current = [...losses.current.filter((t) => now - t < 60_000), now];
+          if (losses.current.length > MAX_AUTO_RECOVERIES) {
+            setStatus({ state: 'error', message: '3D paused to save memory.', retry: true });
+            return;
+          }
+          // iOS drops the GPU context of apps in the background; rebuild only once the app is visible again.
+          if (document.visibilityState === 'visible') {
+            setGeneration((n) => n + 1);
+            return;
+          }
+          onVisible = () => {
+            if (document.visibilityState !== 'visible') return;
+            document.removeEventListener('visibilitychange', onVisible!);
+            onVisible = null;
+            setGeneration((n) => n + 1);
+          };
+          document.addEventListener('visibilitychange', onVisible);
+        };
+        viewerRef.current = viewer;
+        setStatus({ state: 'loading' });
+        setViewerReady((n) => n + 1);
+      })
+      .catch(() => {
+        if (!disposed) setStatus({ state: 'error', message: 'The 3D viewer couldn’t load. Check your connection and try again.', retry: true });
+      });
     return () => {
       disposed = true;
+      if (onVisible) document.removeEventListener('visibilitychange', onVisible);
       viewer?.dispose();
       if (viewerRef.current === viewer) viewerRef.current = null;
     };
-  }, [lost]);
+  }, [generation]);
 
   // (Re)load the model when the person or their model changes.
   useEffect(() => {
@@ -122,8 +155,21 @@ export const ModelStage = forwardRef<
         </div>
       )}
       {status.state === 'error' && (
-        <div className="absolute inset-x-6 bottom-8 z-[3] rounded-xl bg-[var(--color-surface)] p-3 text-sm" role="alert">
-          {status.message}
+        <div className="absolute inset-x-6 bottom-8 z-[3] grid gap-2 rounded-xl bg-[var(--color-surface)] p-3 text-sm" role="alert">
+          <span>{status.message}</span>
+          {status.retry && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm w-fit"
+              onClick={() => {
+                losses.current = [];
+                setStatus({ state: 'loading' });
+                setGeneration((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          )}
         </div>
       )}
       {children}

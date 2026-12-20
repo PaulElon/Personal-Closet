@@ -100,3 +100,28 @@ test('phone scans default to as-scanned lighting and can switch to studio light'
   ).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
+
+test('a lost GPU context recovers, and repeated losses pause 3D until Try again', async ({ page }) => {
+  const errors = trackErrors(page);
+  await onboard(page, ['Paul']);
+  await tab(page, 'People');
+  await page.getByRole('button', { name: /Paul/ }).click();
+  const stage = page.locator('[data-stage-state]');
+  await expect(stage).toHaveAttribute('data-stage-state', 'ready', { timeout: 30_000 });
+  const loseContext = () =>
+    page.evaluate(() => {
+      const canvas = document.querySelector('.mirror canvas') as HTMLCanvasElement;
+      const gl = (canvas.getContext('webgl2') ?? canvas.getContext('webgl')) as WebGLRenderingContext | null;
+      gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    });
+  for (let i = 0; i < 2; i++) {
+    await loseContext();
+    await expect(stage).toHaveAttribute('data-stage-state', 'ready', { timeout: 30_000 });
+    await expect(page.locator('.mirror canvas')).toHaveCount(1);
+  }
+  await loseContext();
+  await expect(page.getByText('3D paused to save memory.')).toBeVisible();
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(stage).toHaveAttribute('data-stage-state', 'ready', { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
