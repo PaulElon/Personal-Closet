@@ -14,7 +14,15 @@ export function parseHash(hash: string): Route {
   const raw = hash.replace(/^#/, '') || '/';
   const [pathPart = '/', queryPart = ''] = raw.split('?');
   const path = pathPart.startsWith('/') ? pathPart : `/${pathPart}`;
-  return { path, segments: path.split('/').filter(Boolean).map(decodeURIComponent), query: new URLSearchParams(queryPart) };
+  // A malformed link (e.g. #/item/%E0) must not crash the app (review L4).
+  const decode = (seg: string) => {
+    try {
+      return decodeURIComponent(seg);
+    } catch {
+      return seg;
+    }
+  };
+  return { path, segments: path.split('/').filter(Boolean).map(decode), query: new URLSearchParams(queryPart) };
 }
 
 let current = typeof window !== 'undefined' ? parseHash(window.location.hash) : parseHash('');

@@ -6,6 +6,7 @@ import { BackupError, backupFileName, exportBackup, importBackup, type ImportRes
 import { getDatabase, getSetting, setSetting } from '../lib/repo';
 import { canShareFiles, downloadBlob, formatBytes, isIOS, isStandalone, shareFileNow } from '../lib/platform';
 import { hasSampleItems, removeSampleCloset } from '../lib/sample';
+import { checkForUpdate, useUpdate } from '../lib/updates';
 import { requestPersistence, storageInfo, type StorageInfo } from '../lib/storage';
 
 export function Settings() {
@@ -13,6 +14,9 @@ export function Settings() {
   const { toast } = useApp();
   const [includeModels, setIncludeModels] = useState(true);
   const [exportProgress, setExportProgress] = useState<number | null>(null);
+  const update = useUpdate();
+  const [checking, setChecking] = useState(false);
+  const [checked, setChecked] = useState<'latest' | 'found' | null>(null);
   // A finished backup waiting for the user's tap on "Share backup" (iOS needs a fresh tap to open the share sheet).
   const [prepared, setPrepared] = useState<{ file: File; summary: string } | null>(null);
   const [importProgress, setImportProgress] = useState<number | null>(null);
@@ -233,11 +237,40 @@ export function Settings() {
           </button>
         </section>
 
-        <section className="meta grid gap-1 text-[13.5px]">
-          <span>
-            Personal Closet {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleDateString()}
-          </span>
-          <span>Everything stays on your devices. Nothing is uploaded.</span>
+        <section className="grid gap-3">
+          <h2 className="section-title">App version</h2>
+          <p className="meta m-0 text-[15px]">
+            Personal Closet {__APP_VERSION__}, built {new Date(__BUILD_TIME__).toLocaleDateString()}.{' '}
+            {update.ready
+              ? 'A new version is ready.'
+              : checked === 'found'
+                ? 'Downloading the new version…'
+                : checked === 'latest'
+                  ? 'This is the latest version.'
+                  : ''}
+          </p>
+          {update.ready ? (
+            <button type="button" className="btn btn-primary w-fit" onClick={update.reload}>
+              Reload to update
+            </button>
+          ) : (
+            update.canCheck && (
+              <button
+                type="button"
+                className="btn btn-secondary w-fit"
+                disabled={checking}
+                onClick={async () => {
+                  setChecking(true);
+                  const found = await checkForUpdate();
+                  setChecking(false);
+                  setChecked(found ? 'found' : 'latest');
+                }}
+              >
+                {checking ? 'Checking…' : 'Check for updates'}
+              </button>
+            )
+          )}
+          <p className="meta m-0 text-[13.5px]">Everything stays on your devices. Nothing is uploaded.</p>
         </section>
       </div>
 

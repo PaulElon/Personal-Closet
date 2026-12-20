@@ -679,6 +679,17 @@
     pointer-events: auto;
     animation: drop 0.2s ease;
   }
+  .toast-close {
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: 22px;
+    line-height: 1;
+    min-width: 32px;
+    min-height: 32px;
+    margin: -6px -8px -6px 0;
+    opacity: 0.8;
+  }
   .toast-action {
     border: 0;
     background: none;

@@ -8,13 +8,15 @@ interface Toast {
   id: number;
   text: string;
   action?: { label: string; run: () => void };
+  /** Stays until the user acts or dismisses it. */
+  sticky?: boolean;
 }
 
 interface AppState {
   people: Person[] | undefined;
   activePerson: Person | undefined;
   setActivePersonId: (id: Id) => void;
-  toast: (text: string, action?: Toast['action']) => void;
+  toast: (text: string, action?: Toast['action'], opts?: { sticky?: boolean }) => void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -36,11 +38,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setActiveId(id);
   }, []);
 
-  const toast = useCallback((text: string, action?: Toast['action']) => {
+  const toast = useCallback((text: string, action?: Toast['action'], opts: { sticky?: boolean } = {}) => {
     const id = ++seq.current;
-    setToasts((t) => [...t.slice(-2), { id, text, action }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 6000 : 3200);
+    setToasts((t) => [...t.filter((x) => x.text !== text).slice(-2), { id, text, action, sticky: opts.sticky }]);
+    if (!opts.sticky) window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 8000 : 3200);
   }, []);
+  const dismiss = (id: number) => setToasts((all) => all.filter((x) => x.id !== id));
 
   const value = useMemo(() => ({ people, activePerson, setActivePersonId, toast }), [people, activePerson, setActivePersonId, toast]);
 
@@ -57,10 +60,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
                 className="toast-action"
                 onClick={() => {
                   t.action?.run();
-                  setToasts((all) => all.filter((x) => x.id !== t.id));
+                  dismiss(t.id);
                 }}
               >
                 {t.action.label}
+              </button>
+            )}
+            {t.sticky && (
+              <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismiss(t.id)}>
+                ×
               </button>
             )}
           </div>

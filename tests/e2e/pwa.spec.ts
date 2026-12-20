@@ -51,3 +51,28 @@ test('first launch offline right after install works, including the 3D stage', a
   await context.setOffline(false);
   expect(failed).toEqual([]);
 });
+
+test('a malformed link does not crash the app (L4)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('./');
+  await page.getByLabel('Your name').fill('Paul');
+  await page.getByRole('button', { name: 'Start our closet' }).click();
+  await expect(page.getByRole('heading', { name: 'Today' })).toBeVisible();
+  await page.goto('./#/item/%E0%A4%A');
+  await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('Settings checks for updates on demand (M10)', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop', 'Service worker check runs once, on desktop Chromium');
+  await page.goto('./');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await page.getByLabel('Your name').fill('Paul');
+  await page.getByRole('button', { name: 'Start our closet' }).click();
+  await page.goto('./#/settings');
+  await page.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(page.getByText('This is the latest version.', { exact: false })).toBeVisible();
+});
