@@ -54,7 +54,9 @@ test('upload a GLB scan: it renders, gets a poster, and survives a reload', asyn
 
 for (const [file, label] of [
   ['figure.usdz', /USDZ mesh/],
-  ['figure-splat.ply', /Gaussian splat \(PLY\)/]
+  ['figure-splat.ply', /Gaussian splat \(PLY\)/],
+  // Exported in centimeters: must be shown at 1.75 m, not 175 m (review M16).
+  ['figure-cm.obj', /OBJ mesh/]
 ] as const) {
   test(`opens ${file}`, async ({ page }) => {
     const errors = trackErrors(page);
@@ -67,6 +69,7 @@ for (const [file, label] of [
     await expect(page.getByText(label).first()).toBeVisible();
     await expect(page.locator('[data-stage-state="ready"]')).toBeVisible();
     await page.locator('[data-stage-state]').screenshot({ path: `test-results/shots/${test.info().project.name}-model-${file}.png` });
+    if (file === 'figure-cm.obj') await expect(page.getByText(/1\.75 m tall/)).toBeVisible();
     expect(await posterCoverage(page)).toBeGreaterThan(0.01);
     expect(errors).toEqual([]);
   });

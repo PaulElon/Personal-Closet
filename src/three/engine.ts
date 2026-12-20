@@ -36,6 +36,22 @@ function materialsOf(root: THREE.Object3D): THREE.Material[] {
 }
 
 /** Photogrammetry exports usually have a single baked color texture and no PBR maps. */
+/**
+ * Scans exported in centimeters or millimeters (common for OBJ and PLY) are ~175 or ~1750 units tall, which
+ * puts the studio light inside the model and breaks the camera and shadow framing (review M16). A person is
+ * at most a few meters, so anything much larger is rescaled to meters.
+ */
+export function normalizeUnits(object: THREE.Object3D): number {
+  const size = new THREE.Box3().setFromObject(object).getSize(new THREE.Vector3());
+  const longest = Math.max(size.x, size.y, size.z);
+  const scale = longest > 1000 ? 0.001 : longest > 20 ? 0.01 : 1;
+  if (scale !== 1) {
+    object.scale.multiplyScalar(scale);
+    object.updateMatrixWorld(true);
+  }
+  return scale;
+}
+
 export function suggestLighting(root: THREE.Object3D): LightingMode {
   const mats = materialsOf(root) as (THREE.Material & Partial<Record<(typeof TEXTURE_KEYS)[number], THREE.Texture | null>>)[];
   const textured = mats.filter((m) => m.map);
@@ -304,6 +320,7 @@ export class ModelViewer {
     // Splats are fill-rate bound; meshes get full Retina density.
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isSplatContent ? 2 : 3));
 
+    if (!this.isSplatContent) normalizeUnits(object);
     this.content = object;
     this.originalMaterials.clear();
     this.holder.add(object);
