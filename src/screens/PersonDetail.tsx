@@ -147,7 +147,9 @@ export function PersonDetail({ id }: { id: string }) {
           <ModelStage
             ref={stage}
             person={person}
-            className="mx-auto aspect-[3/4.2] w-full max-w-[460px]"
+            className="mx-auto w-full max-w-[460px]"
+            // Fit between the title and the tab bar so the floor and feet are visible without scrolling.
+            style={{ height: 'clamp(300px, calc(100dvh - 250px), 644px)' }}
             autoRotate={autoRotate}
             onLoaded={(i) => void onLoaded(i)}
             onError={(m) => void onLoadError(m)}
@@ -229,7 +231,8 @@ export function PersonDetail({ id }: { id: string }) {
               </button>
             </div>
             {hasModel && info?.kind === 'mesh' && info.maxTexture > 0 && (
-              <div className="grid gap-1.5">
+              <div className="field">
+                <span aria-hidden="true">Lighting</span>
                 <Segmented
                   label="Lighting"
                   value={person.viewer.lighting ?? info.suggestedLighting}
@@ -256,6 +259,7 @@ export function PersonDetail({ id }: { id: string }) {
                 value={person.viewer.exposure}
                 onChange={(e) => void updatePerson(person.id, { viewer: { ...person.viewer, exposure: Number(e.target.value) } })}
                 onPointerUp={() => person.model && void refreshPoster()}
+                onKeyUp={() => person.model && void refreshPoster()}
                 className="accent-[var(--color-brass)]"
               />
             </label>

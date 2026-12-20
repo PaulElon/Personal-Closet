@@ -34,7 +34,7 @@ export class ContactShadow {
     this.camera.rotation.x = Math.PI / 2; // look up at the model from the floor
 
     this.depthMaterial = new THREE.MeshDepthMaterial();
-    const darkness = { value: 1.6 };
+    const darkness = { value: 1.35 };
     this.depthMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.darkness = darkness;
       shader.fragmentShader = `uniform float darkness;\n${shader.fragmentShader.replace(
@@ -55,6 +55,9 @@ export class ContactShadow {
     this.blob.renderOrder = 1;
     this.blob.visible = false;
 
+    // Draw shadows before everything else: splats don't write depth, so a later floor shadow would paint over them.
+    this.plane.renderOrder = -1;
+    this.blob.renderOrder = -1;
     this.group.add(this.plane, this.blurPlane, this.camera, this.blob);
     this.group.position.y = 0.001;
   }
@@ -104,8 +107,8 @@ export class ContactShadow {
     renderer.render(scene, this.camera);
     scene.overrideMaterial = prev.override;
 
-    this.blur(renderer, 3.2);
-    this.blur(renderer, 1.4);
+    this.blur(renderer, 5);
+    this.blur(renderer, 2);
 
     renderer.setRenderTarget(prev.target);
     renderer.setClearAlpha(prev.clearAlpha);

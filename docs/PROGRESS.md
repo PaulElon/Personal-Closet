@@ -3,8 +3,8 @@
 Single source of truth for status. Update in the same commit as any behavior change.
 **Session handoff (where work stopped and what to do next): [HANDOFF.md](HANDOFF.md).**
 
-**Current version:** 0.1.0 on `main` (v1 feature-complete). Realism upgrades in progress on branch `wip/realism`.
-**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 48/48, E2E 34/34 on iPhone 15 Pro + iPad Pro 11 + desktop viewports (local Chrome), 5 skipped by design (network-only background-removal test; desktop-only offline test). CI with real WebKit: first run started 2026-12-20 18:20 UTC; check its result.
+**Current version:** 0.2.0 on `main` (v1 + realism upgrades).
+**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 48/48, E2E 37 passed on iPhone 15 Pro + iPad Pro 11 + desktop viewports (local Chrome), 5 skipped by design (network-only background-removal test; desktop-only offline test). CI runs the same suite in real WebKit on every push.
 
 ## Status
 
@@ -17,7 +17,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 | On-device background removal with undo | Done, needs network on first use | `bg.spec` (CI only) |
 | 3D: GLB/glTF, USDZ/USD, OBJ, PLY mesh, Gaussian splats (PLY/SPZ/SPLAT/KSPLAT/SOG) | Done (GLB, USDZ, splat PLY covered by tests) | `model.spec` |
 | 3D viewer controls, poster capture, AR Quick Look (USDZ, iOS) | Done | `model.spec` (poster coverage) |
-| Contact shadows, "as scanned" lighting, max anisotropy, Retina density | In progress (`wip/realism`) | see HANDOFF.md |
+| Contact shadows, "as scanned" lighting (auto for phone scans), max anisotropy, Retina density | Done | `model.spec` lighting test + stage screenshots |
 | Built-in mannequin | Done | `tour.spec` |
 | Dress: swipe rails, tap select, shuffle + locks + season filter, dress/top/bottom rule | Done | `dress.spec`, `outfit.test` |
 | 3D / flat-lay preview, save/edit/duplicate/delete outfits, occasions, favorites | Done | `dress.spec` |
@@ -42,5 +42,6 @@ Single source of truth for status. Update in the same commit as any behavior cha
 
 ## Changelog
 
+- 2026-12-20 (session 2, cont.): Realism merged. Soft baked contact shadows (drawn under splats, not over them); "As scanned" unlit display for phone scans with a Studio light option; max anisotropic filtering; up to 3x pixel density. Splat posters wait until sorting settles (fixed 0.7% blank posters on iPhone). Person screen: stage fits between title and tab bar so feet and floor are visible; visible "Lighting" label; brightness slider also refreshes the poster from the keyboard.
 - 2026-12-20 (session 2): Repo created and pushed (public, free Pages). Started realism branch: contact shadows, as-scanned lighting, anisotropy, Retina density, textured scan fixture. Wrote HANDOFF.md. Owner requirement recorded: 100% free and open source, no sign-ups.
 - 2026-12-20: v1 built: data layer, closet, batch add, background removal, 3D viewer (meshes + splats), outfit builder, swipe deck, Today/planning, backup/merge, PWA, docs, CI. Fixed during QA: rails could select a card mid-animation (now only user scrolls select); splat posters captured before sorting finished (now waits for pixels).

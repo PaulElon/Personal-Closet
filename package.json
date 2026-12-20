@@ -1,7 +1,7 @@
 {
   "name": "personal-closet",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Personal Closet \u2014 installable iPhone/iPad web app to catalog every wearable item, upload 3D models of each person, and build/swipe outfits.",
   "type": "module",
   "scripts": {

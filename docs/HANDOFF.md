@@ -7,10 +7,9 @@ Read AGENTS.md first, then this file, then PROGRESS.md. This file says exactly w
 | Thing | State |
 | --- | --- |
 | Repo | github.com/PaulElon/Personal-Closet (public, by owner's choice, so GitHub Pages hosting is free) |
-| `main` | v1, all local checks green (lint 0, types 0, 48 unit, 34 E2E on iPhone/iPad/desktop viewports via Chrome) |
-| CI on `main` | First run started 18:20 UTC (WebKit + Chromium E2E, background-removal test with network). Check: `gh run list -R PaulElon/Personal-Closet`. Fix any WebKit-only failures first. |
+| `main` | v1 + realism, all local checks green (lint 0, types 0, 48 unit, 37 E2E on iPhone/iPad/desktop viewports via Chrome, 5 skipped by design) |
+| CI on `main` | Runs on every push (WebKit + Chromium E2E, background-removal test with network). Newer pushes cancel older runs. Check: `gh run list -R PaulElon/Personal-Closet`. Fix any WebKit-only failures first. |
 | GitHub Pages | Owner was asked to set Settings › Pages › Source = **GitHub Actions** (the API path is blocked for agents). If the deploy job fails with "Pages not enabled", ask the owner to do that one step. Site: https://paulelon.github.io/Personal-Closet/ |
-| Branch `wip/realism` | Realism upgrades in progress (see below). Builds; not yet merged. |
 
 ## Owner's standing requirements (from chat)
 
@@ -19,22 +18,13 @@ Read AGENTS.md first, then this file, then PROGRESS.md. This file says exactly w
 3. Everything documented so any agent can continue.
 4. Weather is out of scope.
 
-## Realism work (branch `wip/realism`)
+## Realism (done, merged to `main`)
 
-Done in code (builds, partly tested):
-- `src/three/contactShadow.ts` (new): baked, blurred contact shadow under the model (three.js webgl_shadow_contact technique), re-baked only on load/orientation change; soft radial blob for Gaussian splats (they don't render into depth passes). Replaced the old shadow-map ground in `engine.ts`.
-- `engine.ts`: `LightingMode` 'scan' | 'studio'. 'scan' swaps materials to unlit `MeshBasicMaterial` with `toneMapped:false` so phone scans show their captured light and color exactly (Polycam and Unreal users do the same; relit photogrammetry looks plastic). Auto-suggested by `suggestLighting()` (color map only, no normal/roughness/metalness maps → 'scan'). Brightness in 'scan' mode = color multiplier. Max anisotropic filtering on every texture. Pixel ratio up to 3 for meshes, 2 for splats. `LoadInfo` now has `suggestedLighting` and `maxTexture`.
-- `types.ts`: `ViewerPrefs.lighting?: LightingMode` (unset = automatic).
-- `PersonDetail.tsx`: "Lighting: As scanned / Studio light" control (meshes with textures), texture size info.
-- `scripts/make-fixtures.mjs` + `tests/e2e/fixtures/scan-textured.glb`: textured phone-scan fixture.
+- `src/three/contactShadow.ts`: baked, blurred contact shadow (three.js webgl_shadow_contact technique), re-baked only on load or orientation change. Tuning: darkness 1.35, blur passes 5 then 2 (of 1/256 plane), plane opacity 0.7, footprint `max(x, z, 0.35·height)·1.6`, depth range `0.32·height`. Soft radial blob for Gaussian splats. Shadows use `renderOrder = -1` so they draw before splats (splats don't write depth).
+- `engine.ts`: `LightingMode` 'scan' | 'studio'; 'scan' = unlit `MeshBasicMaterial`, `toneMapped:false`, auto-chosen by `suggestLighting()` for color-only textured meshes. Max anisotropy; pixel ratio ≤ 3 (meshes) / ≤ 2 (splats). Splat posters render until coverage stops growing (≥ 4 frames, ≤ 4 s).
+- Test: `model.spec.ts` "phone scans default to as-scanned lighting…" (fixture `scan-textured.glb`). Stage screenshots go to `test-results/shots/*-lighting-*.png` and `*-model-*.png`; look at them after touching the viewer.
 
-Still to do on this branch, in order:
-1. `engine.ts` `snapshot()`: replace the splat wait loop (`for (let i = 0; i < 30 && this.drawnCoverage() < 0.002; ...)`) with a loop that keeps rendering until coverage stops increasing (≥4 frames, stop when `cov <= prev * 1.01`). Reason: on the iPhone viewport the splat poster captured only 0.7% coverage (test threshold 1%) because sorting wasn't finished.
-2. Add the E2E test "phone scans default to as-scanned lighting and can switch to studio light" to `tests/e2e/model.spec.ts`: upload `scan-textured.glb`; expect the Lighting group's "As scanned" pressed and text "textures up to 512 px"; click "Studio light"; reload; still pressed. Save screenshots of both modes to `test-results/shots/` and look at them.
-3. Visually check the contact shadow on the mannequin, a GLB and a splat (run `tests/e2e/tour.spec.ts`; view `test-results/shots/*`). Tune `ContactShadow` darkness (1.6), blur (3.2/1.4), plane opacity (0.7), footprint (`max(x, z, 0.35·height)·1.6`) and height (0.32·height) if it looks heavy.
-4. Run the full suite, update PROGRESS.md, merge to `main`.
-
-## Next tasks after that (prioritized)
+## Next tasks (prioritized)
 
 1. **Code review findings**: an independent review was running; if `/home/claude/review/REVIEW.md` is gone, re-run a review (correctness, iOS Safari, three.js disposal, a11y contrast in light/dark, performance with hundreds of items, licensing).
 2. **Photo quality**: `images.ts` `PHOTO_MAX` 1600→2048, `THUMB_MAX` 600→720; edge color decontamination in `processCutout` (for pixels with 0<alpha<240, replace RGB with the nearest opaque neighbor within 3px to remove background fringing); Settings option "Cut-out quality: Standard (isnet_quint8, ~40 MB) / Best (isnet_fp16, ~84 MB)" read in `bgremove.ts` via `getSetting('bgQuality')`; full-screen photo viewer on the item screen (double-tap 2.5× zoom, Safari `gesturechange` pinch, pan by scrolling).

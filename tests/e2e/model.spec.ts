@@ -66,7 +66,7 @@ for (const [file, label] of [
     await expect(page.getByText('Paul’s 3D model is ready.')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(label).first()).toBeVisible();
     await expect(page.locator('[data-stage-state="ready"]')).toBeVisible();
-    await page.screenshot({ path: `test-results/shots/${test.info().project.name}-model-${file}.png` });
+    await page.locator('[data-stage-state]').screenshot({ path: `test-results/shots/${test.info().project.name}-model-${file}.png` });
     expect(await posterCoverage(page)).toBeGreaterThan(0.01);
     expect(errors).toEqual([]);
   });
@@ -85,12 +85,12 @@ test('phone scans default to as-scanned lighting and can switch to studio light'
 
   const lighting = page.getByRole('group', { name: 'Lighting' });
   await expect(lighting.getByRole('button', { name: 'As scanned' })).toHaveAttribute('aria-pressed', 'true');
-  await page.screenshot({ path: `test-results/shots/${project}-lighting-scan.png` });
+  await page.locator('[data-stage-state]').screenshot({ path: `test-results/shots/${project}-lighting-scan.png` });
 
   await lighting.getByRole('button', { name: 'Studio light' }).click();
   await expect(lighting.getByRole('button', { name: 'Studio light' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-stage-state="ready"]')).toBeVisible();
-  await page.screenshot({ path: `test-results/shots/${project}-lighting-studio.png` });
+  await page.locator('[data-stage-state]').screenshot({ path: `test-results/shots/${project}-lighting-studio.png` });
 
   await page.reload();
   await page.getByRole('button', { name: /Paul/ }).click();
