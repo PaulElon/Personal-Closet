@@ -56,7 +56,7 @@ test('add photos in one batch, edit, favorite and delete items', async ({ page }
   await page.getByRole('button', { name: 'Favorite' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Changes saved.')).toBeVisible();
-  await expect(grid.getByLabel('Favorite')).toHaveCount(1);
+  await expect(grid.getByText('Favorite', { exact: true })).toHaveCount(1);
 
   // Survives a reload.
   await page.reload();

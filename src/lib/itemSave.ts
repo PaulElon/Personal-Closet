@@ -1,14 +1,15 @@
 import type { ItemDraft, ItemImages } from '../components/ItemForm';
 import { processPhoto } from './images';
+import { suggestItemName } from './naming';
 import { createItem, getBlob, putBlob, setItemImages, updateItem } from './repo';
 import { requestPersistence } from './storage';
 import type { Item } from './types';
 
 /** Persists a draft: stores image blobs (only when changed) and creates or updates the item. */
 export async function saveItemDraft(draft: ItemDraft, existing?: Item): Promise<Item> {
-  const name = draft.name.trim() || undefined;
+  // An emptied name field means "use the suggestion" (shown as its placeholder), not a nameless item.
   const fields = {
-    name: name ?? '',
+    name: draft.name.trim() || suggestItemName(draft.category, draft.colors),
     category: draft.category,
     ownerId: draft.ownerId,
     colors: draft.colors,

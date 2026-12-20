@@ -57,7 +57,7 @@ export function Lookbook() {
   if (!people || !person || !outfits) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex flex-col bg-[var(--color-plaster)] pt-[env(safe-area-inset-top)]">
+    <div className="fixed inset-0 z-40 flex flex-col bg-[var(--color-plaster)] pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]">
       <div className="flex items-center justify-between gap-3 px-4 py-2">
         <button type="button" className="icon-btn icon-btn-plain" aria-label="Close" onClick={() => goBack('/outfits')}>
           <IconClose />

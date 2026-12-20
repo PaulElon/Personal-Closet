@@ -145,13 +145,15 @@ export function Closet() {
                     <span className="tile-img">
                       <ItemImage item={item} />
                       {item.favorite && (
-                        <span className="badge" aria-label="Favorite">
+                        <span className="badge">
                           <IconHeart size={15} filled />
+                          <span className="sr-only">Favorite</span>
                         </span>
                       )}
                       {item.inLaundry && (
-                        <span className="badge !left-2 !right-auto !text-[var(--color-muted)]" aria-label="In the laundry">
+                        <span className="badge !left-2 !right-auto !text-[var(--color-muted)]">
                           <IconLaundry size={15} />
+                          <span className="sr-only">In the laundry</span>
                         </span>
                       )}
                     </span>

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { importBackup } from '../lib/backup';
+import { useMediaQuery } from '../lib/hooks';
 import { isIOS, isStandalone } from '../lib/platform';
 import { createPerson } from '../lib/repo';
 import { requestPersistence } from '../lib/storage';
@@ -7,6 +8,7 @@ import { IconShare } from '../components/Icons';
 import { ModelStage } from '../components/ModelStage';
 
 export function Onboarding() {
+  const reduceMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
   const [first, setFirst] = useState('');
   const [second, setSecond] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function Onboarding() {
   return (
     <main className="app-shell">
       <div className="mx-auto grid min-h-[100dvh] max-w-5xl content-center gap-8 px-6 py-8 md:grid-cols-[1fr_1fr] md:items-center">
-        <ModelStage person={undefined} demo autoRotate className="mx-auto aspect-[3/4.2] h-[34dvh] max-h-[560px] md:h-auto md:w-[78%]" />
+        <ModelStage person={undefined} demo autoRotate={!reduceMotion} className="mx-auto aspect-[3/4.2] h-[34dvh] max-h-[560px] md:h-auto md:w-[78%]" />
         <div>
           <h1 className="display m-0 text-[44px] md:text-[56px]">Personal Closet</h1>
           <p className="meta mt-3 max-w-[34ch] text-[17px]">

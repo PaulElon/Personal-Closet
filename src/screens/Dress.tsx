@@ -182,7 +182,7 @@ export function Dress() {
         <h1 className="screen-title">{editing ? editing.name : 'Dress'}</h1>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
           {people.length > 1 && !editing ? (
-            <PersonPills people={people} value={person.id} onChange={(v) => v !== 'all' && v !== 'shared' && setActivePersonId(v)} label="Who's getting dressed" />
+            <PersonPills people={people} value={person.id} onChange={(v) => v !== 'all' && v !== 'shared' && setActivePersonId(v)} label="Who’s getting dressed" />
           ) : (
             <span className="meta">{editing ? `Editing ${person.name}’s outfit` : ''}</span>
           )}

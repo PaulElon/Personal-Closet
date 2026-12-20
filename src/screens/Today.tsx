@@ -6,7 +6,7 @@ import { PersonPills } from '../components/PersonPills';
 import { Sheet } from '../components/ui';
 import { useItems, useOutfits, useToday, useWear } from '../lib/hooks';
 import { addDays, parseLocalDate } from '../lib/ids';
-import { logWear, removeWear } from '../lib/repo';
+import { clearDay, logWear } from '../lib/repo';
 import { navigate } from '../lib/router';
 import type { Item, Outfit, OutfitPiece, WearEntry } from '../lib/types';
 import { slotOfCategory } from '../lib/taxonomy';
@@ -49,14 +49,14 @@ export function Today() {
               people={people}
               value={person.id}
               onChange={(v) => v !== 'all' && v !== 'shared' && setActivePersonId(v)}
-              label="Who's getting dressed"
+              label="Who’s getting dressed"
             />
           </div>
         )}
       </header>
 
       <div className="grid gap-10 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] md:items-start">
-        <section aria-label="Today's outfit">
+        <section aria-label="Today’s outfit">
           {todayEntry ? (
             <div className="grid gap-3">
               <Collage pieces={piecesOf(todayEntry)} items={itemMap} className="max-w-[440px]" />
@@ -155,7 +155,7 @@ export function Today() {
           toast(planDay === today ? 'Logged for today.' : 'Planned.');
         }}
         onClear={async (entry) => {
-          await removeWear(entry.id);
+          await clearDay(entry.personId, entry.date);
           setPlanDay(null);
         }}
       />

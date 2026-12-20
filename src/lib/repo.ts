@@ -143,6 +143,7 @@ export async function deletePerson(id: Id): Promise<void> {
     const wear = await database.wear.where('personId').equals(id).toArray();
     await Promise.all(wear.map((w) => database.wear.update(w.id, { deleted: true, updatedAt: t })));
   });
+  await recomputeWearStats();
   await collectGarbage();
 }
 
@@ -192,7 +193,9 @@ export async function deleteItems(ids: Id[]): Promise<void> {
     const outfits = (await database.outfits.toArray()).filter(live);
     for (const o of outfits) {
       if (o.pieces.some((p) => set.has(p.itemId))) {
-        await database.outfits.update(o.id, { pieces: o.pieces.filter((p) => !set.has(p.itemId)), updatedAt: t });
+        const pieces = o.pieces.filter((p) => !set.has(p.itemId));
+        // An outfit left with nothing in it would show as a blank tile; remove it (review L14).
+        await database.outfits.update(o.id, pieces.length ? { pieces, updatedAt: t } : { pieces, deleted: true, updatedAt: t });
       }
     }
   });
@@ -289,6 +292,16 @@ export async function logWear(input: {
 
 export async function removeWear(id: Id): Promise<void> {
   await database.wear.update(id, { deleted: true, updatedAt: now() });
+  await recomputeWearStats();
+}
+
+/** Clears a person's day completely: both what was planned and what was worn (review L13). */
+export async function clearDay(personId: Id, date: string): Promise<void> {
+  const t = now();
+  await database.transaction('rw', [database.wear], async () => {
+    const entries = (await database.wear.where('[personId+date]').equals([personId, date]).toArray()).filter(live);
+    await Promise.all(entries.map((w) => database.wear.update(w.id, { deleted: true, updatedAt: t })));
+  });
   await recomputeWearStats();
 }
 

@@ -282,7 +282,8 @@ export function ItemForm({
             className="input"
             value={draft.name}
             placeholder={suggested}
-            onChange={(e) => set({ name: e.target.value, nameEdited: e.target.value.trim().length > 0 })}
+            // Typing (even clearing the field) stops automatic names; an empty field saves the placeholder (review L1).
+            onChange={(e) => set({ name: e.target.value, nameEdited: true })}
             autoComplete="off"
           />
         </label>

@@ -56,7 +56,8 @@ export function Rail({
     const target = Math.min(max, Math.max(0, card.offsetLeft + card.offsetWidth / 2 - el.clientWidth / 2));
     if (Math.abs(el.scrollLeft - target) > 1) {
       expected.current = target;
-      el.scrollTo({ left: target, behavior: first.current ? 'auto' : 'smooth' });
+      const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      el.scrollTo({ left: target, behavior: first.current || reduce ? 'auto' : 'smooth' });
     }
     first.current = false;
   }, [selectedId, items]);
@@ -108,7 +109,7 @@ export function Rail({
         </div>
         <button
           type="button"
-          className="icon-btn icon-btn-plain !h-9 !w-9"
+          className="icon-btn icon-btn-plain !h-11 !w-11 -my-1"
           aria-pressed={locked}
           aria-label={locked ? `Unlock ${slot.rail}` : `Lock ${slot.rail} while shuffling`}
           onClick={onToggleLock}
@@ -176,7 +177,7 @@ export function MultiRail({
         </div>
         <button
           type="button"
-          className="icon-btn icon-btn-plain !h-9 !w-9"
+          className="icon-btn icon-btn-plain !h-11 !w-11 -my-1"
           aria-pressed={locked}
           aria-label={locked ? `Unlock ${slot.rail}` : `Lock ${slot.rail} while shuffling`}
           onClick={onToggleLock}

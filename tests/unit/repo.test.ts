@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  clearDay,
   collectGarbage,
   createItem,
   createPerson,
@@ -92,6 +93,36 @@ describe('items', () => {
     await Promise.all([1, 2].map(() => logWear({ personId: p.id, date: '2026-12-20', kind: 'worn', itemIds: [it1.id] })));
     expect((await db.wear.toArray()).filter((w) => !w.deleted)).toHaveLength(1);
     expect((await db.items.get(it1.id))?.wearCount).toBe(1);
+  });
+
+  it('clearing a day removes both the plan and what was worn (review L13)', async () => {
+    const p = await createPerson('A');
+    const tee = await createItem({ ownerId: p.id, name: 'Tee', category: 't-shirt' });
+    await logWear({ personId: p.id, date: '2026-12-21', kind: 'planned', itemIds: [tee.id] });
+    await logWear({ personId: p.id, date: '2026-12-21', kind: 'worn', itemIds: [tee.id] });
+    await clearDay(p.id, '2026-12-21');
+    expect((await db.wear.toArray()).filter((w) => !w.deleted)).toHaveLength(0);
+    expect((await db.items.get(tee.id))?.wearCount).toBe(0);
+  });
+
+  it('removing a person forgets their wears of shared items (review L13)', async () => {
+    const a = await createPerson('A');
+    const shared = await createItem({ ownerId: 'shared', name: 'Scarf', category: 'scarf' });
+    await logWear({ personId: a.id, date: '2026-12-01', kind: 'worn', itemIds: [shared.id] });
+    expect((await db.items.get(shared.id))?.wearCount).toBe(1);
+    await deletePerson(a.id);
+    expect((await db.items.get(shared.id))?.wearCount).toBe(0);
+  });
+
+  it('an outfit whose last piece is deleted is removed, not left blank (review L14)', async () => {
+    const p = await createPerson('A');
+    const tee = await createItem({ ownerId: p.id, name: 'Tee', category: 't-shirt' });
+    const jeans = await createItem({ ownerId: p.id, name: 'Jeans', category: 'jeans' });
+    const solo = await saveOutfit({ personId: p.id, name: 'Solo', pieces: [{ slot: 'top', itemId: tee.id }] });
+    const duo = await saveOutfit({ personId: p.id, name: 'Duo', pieces: [{ slot: 'top', itemId: tee.id }, { slot: 'bottom', itemId: jeans.id }] });
+    await deleteItems([tee.id]);
+    expect((await db.outfits.get(solo.id))?.deleted).toBe(true);
+    expect((await db.outfits.get(duo.id))?.pieces).toHaveLength(1);
   });
 
   it('garbage collection keeps referenced blobs only', async () => {
