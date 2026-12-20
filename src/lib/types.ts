@@ -123,7 +123,10 @@ export interface WearEntry extends BaseRecord {
 
 export interface BlobRecord {
   id: Id;
-  blob: Blob;
+  /** The file, stored natively. Absent when the browser refused to store Blobs (see `data`). */
+  blob?: Blob;
+  /** Raw bytes, used where IndexedDB can't hold Blobs (Safari Private Browsing, WebKit ephemeral sessions). */
+  data?: ArrayBuffer;
   type: string;
   bytes: number;
   createdAt: number;

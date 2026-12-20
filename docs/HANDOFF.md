@@ -26,15 +26,20 @@ Read AGENTS.md first, then this file, then PROGRESS.md. This file says exactly w
 
 ## Next tasks (prioritized)
 
-1. **Code review findings**: an independent review was running; if `/home/claude/review/REVIEW.md` is gone, re-run a review (correctness, iOS Safari, three.js disposal, a11y contrast in light/dark, performance with hundreds of items, licensing).
-2. **Photo quality**: `images.ts` `PHOTO_MAX` 1600→2048, `THUMB_MAX` 600→720; edge color decontamination in `processCutout` (for pixels with 0<alpha<240, replace RGB with the nearest opaque neighbor within 3px to remove background fringing); Settings option "Cut-out quality: Standard (isnet_quint8, ~40 MB) / Best (isnet_fp16, ~84 MB)" read in `bgremove.ts` via `getSetting('bgQuality')`; full-screen photo viewer on the item screen (double-tap 2.5× zoom, Safari `gesturechange` pinch, pan by scrolling).
-3. Done: free-only 3D guide (`ModelGuide.tsx`), ROADMAP rewritten (v1.1 nearby QR/WebRTC sync, v1.2 local CatVTON try-on), DECISIONS 008 (free only) and 009 (realism).
+1. **Check CI on real WebKit** (`gh run list -R PaulElon/Personal-Closet`). The previous run had 10 WebKit-only failures; the cause was WebKit refusing to store Blobs in IndexedDB in ephemeral sessions (fixed with `storeBlob`'s raw-bytes fallback, see `src/lib/repo.ts`). One iPad-only failure in `dress.spec.ts` ("Test look" not listed after saving) is unexplained; CI now prints page snapshots of failed tests into the log (the artifact host is blocked for agents), so read them with `gh run view <id> --log-failed`.
+2. **Remaining review findings** in `docs/review/2026-12-20-review.md`: H1 (iOS backup share after long export: split into "Prepare" then a "Share backup" tap; don't record `lastBackupAt` unless shared), then the Mediums (double-tap "Wear today" logs twice; Closet loses scroll on Back; color picker adds several colors; brightness slider writes on every move; overlapping poster snapshots; GC can delete blobs mid-save; update checks rare + update toast vanishes in 6 s; no outfit preview while swiping rails on iPhone; no lazy-loading in big lists; shuffle without tops), then the Lows. The reviewer's probes are in `docs/review/probes/*.txt` (rename to `.ts` to run).
+3. **Photo extras** (deferred): Settings option "Cut-out quality: Standard (isnet_quint8) / Best (isnet_fp16)" read in `bgremove.ts`; full-screen photo viewer with pinch/double-tap zoom on the item screen.
 4. **Next roadmap feature: v1.1 nearby sync** (design in ROADMAP.md). Before v1.2 try-on, ask the owner whether their PC has an NVIDIA GPU.
-5. **Polish**: iOS launch (splash) images via `apple-touch-startup-image` for current iPhone/iPad sizes (generate with Playwright like `scripts/make-icons.mjs`, exclude from precache); fade-in for images; Left/Right arrow keys on rails; check dark mode and iPhone landscape screenshots; contrast of `--color-muted` on plaster in both themes.
-6. Optional independence: self-host the background-removal model on Pages (CI step downloads IMG.LY's v1.7.0 data into `dist/bg-model/`, set `VITE_BG_PUBLIC_PATH`), so nothing depends on a third-party CDN.
+5. **Polish**: iOS launch (splash) images via `apple-touch-startup-image` (generate with Playwright like `scripts/make-icons.mjs`, exclude from precache); image fade-in; Left/Right arrow keys on rails; check dark mode and iPhone landscape screenshots.
+6. Optional: self-host the background-removal model on Pages so nothing depends on IMG.LY's CDN.
+
+Done this session: realism (above), free-only 3D guide and roadmap (DECISIONS 008–009), photo quality (DECISIONS 010), review fixes C1–C4 and H2–H6, Blob-refusal fallback.
 
 ## Environment notes for agents
 
 - WebKit can't be downloaded in some sandboxes: run E2E with `PW_CHROME=1` (uses local Chrome); CI runs real WebKit.
 - A Semgrep Guardian plugin hook blocked edits in session 2 because it couldn't sign in from the sandbox. The owner turned the plugin off. If a fresh session still shows "Not logged into Semgrep Guardian", the plugin is still loaded; ask the owner, don't bypass it.
 - Some sandboxes block `npm`/`npx` invocations via hooks; calling tools through `node node_modules/<pkg>/...` works the same (see the commands in AGENTS.md).
+- `npm run build` now ends with `scripts/check-build.mjs`, which fails if anything the app shell or the 3D engine imports statically is missing from the offline precache, if a heavy lazy library is precached, or if the precache exceeds 3.6 MB. Don't add `manualChunks` back (review C2).
+- E2E seams: `window.__pcTestRemoveBackground` (set via `page.addInitScript`) replaces background removal with a fake; tests also simulate Safari by patching `HTMLCanvasElement.prototype.toBlob` (no WebP) and `IDBObjectStore.prototype.put` (no Blobs).
+- The remote branch `wip/realism` is merged; agents can't delete remote branches through the proxy, so the owner can delete it on GitHub.

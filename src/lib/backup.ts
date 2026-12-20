@@ -1,6 +1,6 @@
 import { SCHEMA_VERSION } from './db';
 import { localDate, now } from './ids';
-import { collectGarbage, getDatabase, recomputeWearStats } from './repo';
+import { collectGarbage, getDatabase, recomputeWearStats, recordBlob, storeBlob } from './repo';
 import { createZip, readVerified, readZip, ZipFormatError } from './zip';
 import type { BaseRecord, BlobRecord, Item, Outfit, Person, Setting, WearEntry } from './types';
 
@@ -88,7 +88,10 @@ export async function exportBackup(opts: ExportOptions): Promise<{ blob: Blob; m
         name: 'blobs.json',
         data: JSON.stringify(blobs.map(({ id, type, bytes, createdAt }) => ({ id, type, bytes, createdAt })))
       },
-      ...blobs.map((b) => ({ name: `blobs/${b.id}`, data: b.blob }))
+      ...blobs.flatMap((b) => {
+        const data = recordBlob(b);
+        return data ? [{ name: `blobs/${b.id}`, data }] : [];
+      })
     ],
     opts.onProgress
   );
@@ -190,8 +193,7 @@ export async function importBackup(
       if (e instanceof ZipFormatError) throw new BackupError(`${e.message} Nothing on this device was changed.`);
       throw e;
     }
-    const blob = new Blob([raw], { type: meta.type });
-    await db.blobs.put({ id: meta.id, blob, type: meta.type, bytes: blob.size, createdAt: meta.createdAt ?? now() });
+    await storeBlob(meta.id, new Blob([raw], { type: meta.type }), { type: meta.type, createdAt: meta.createdAt ?? now() });
     result.blobsAdded++;
   }
 

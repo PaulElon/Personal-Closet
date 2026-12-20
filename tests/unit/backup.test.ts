@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
 import { BackupError, exportBackup, importBackup } from '../../src/lib/backup';
-import { createItem, createPerson, logWear, putBlob, saveOutfit, updateItem, updatePerson, deleteItems } from '../../src/lib/repo';
+import { createItem, createPerson, logWear, putBlob, recordBlob, saveOutfit, updateItem, updatePerson, deleteItems } from '../../src/lib/repo';
 import { createZip, readZip } from '../../src/lib/zip';
 import { freshDb } from './helpers';
 
@@ -64,7 +64,7 @@ describe('backup export/import', () => {
     expect(person?.model?.fileName).toBe('paul.glb');
     const modelBlob = await target.blobs.get(s.model);
     expect(modelBlob?.bytes).toBe(2048);
-    expect(new Uint8Array(await modelBlob!.blob.arrayBuffer())[10]).toBe(7);
+    expect(new Uint8Array(await recordBlob(modelBlob)!.arrayBuffer())[10]).toBe(7);
     expect((await target.items.get(s.top.id))?.wearCount).toBe(1);
     expect((await target.outfits.get(s.outfit.id))?.favorite).toBe(true);
   });

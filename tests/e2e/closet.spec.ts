@@ -179,3 +179,31 @@ test('a slow background removal holds Save and never leaks into the next photo',
   await expect(page.getByText('Added 2 items to the closet.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('works where IndexedDB refuses to store files (Safari Private Browsing, WebKit test browsers)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.addInitScript(() => {
+    const refuse = (orig: typeof IDBObjectStore.prototype.put) =>
+      function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+        if (value && typeof value === 'object' && (value as { blob?: unknown }).blob instanceof Blob) {
+          throw new DOMException('Error preparing Blob/File data to be stored in object store', 'UnknownError');
+        }
+        return orig.call(this, value, key);
+      };
+    IDBObjectStore.prototype.put = refuse(IDBObjectStore.prototype.put);
+    IDBObjectStore.prototype.add = refuse(IDBObjectStore.prototype.add);
+  });
+  await onboard(page, ['Paul']);
+  await tab(page, 'Closet');
+  await page.getByRole('button', { name: 'Add items' }).click();
+  await page.getByTestId('add-photos-input').setInputFiles([fixture('photo-navy-tshirt.jpg'), fixture('photo-red-hoodie.jpg')]);
+  await page.getByRole('button', { name: 'Save and next' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('Added 2 items to the closet.')).toBeVisible();
+  const grid = page.getByRole('list', { name: 'Closet items' });
+  await expect(grid.locator('img')).toHaveCount(2);
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Closet items' }).locator('img')).toHaveCount(2);
+  expect(await grid.locator('img').first().evaluate((img: HTMLImageElement) => img.decode().then(() => img.naturalWidth))).toBeGreaterThan(100);
+  expect(errors).toEqual([]);
+});

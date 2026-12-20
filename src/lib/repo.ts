@@ -1,6 +1,6 @@
 import { db, type ClosetDB } from './db';
 import { newId, now } from './ids';
-import type { Id, Item, Outfit, OutfitPiece, Person, Season, Occasion, WearEntry, WearKind, ViewerPrefs } from './types';
+import type { BlobRecord, Id, Item, Outfit, OutfitPiece, Person, Season, Occasion, WearEntry, WearKind, ViewerPrefs } from './types';
 
 // All writes go through this module so updatedAt/tombstone rules stay consistent.
 // Deletes are soft (tombstones) so a later merge never resurrects removed records.
@@ -18,15 +18,57 @@ export const live = <T extends { deleted?: boolean }>(r: T | undefined): r is T 
 
 // ---------- blobs ----------
 
+// WebKit refuses to store Blobs in IndexedDB in private/ephemeral sessions ("Error preparing Blob/File data
+// to be stored", WebKit bug 286561). Blobs are stored natively where possible (disk-backed, no memory cost);
+// after the first refusal this page stores raw bytes instead.
+let blobsAsBytes = false;
+
+function isBlobRefusal(e: unknown): boolean {
+  const err = e as { name?: string; message?: string; inner?: { name?: string; message?: string } } | null;
+  const names = [err?.name, err?.inner?.name];
+  if (names.includes('QuotaExceededError')) return false;
+  return (
+    names.some((n) => n === 'UnknownError' || n === 'DataCloneError' || n === 'NotSupportedError') ||
+    /blob|file data/i.test(`${err?.message ?? ''} ${err?.inner?.message ?? ''}`)
+  );
+}
+
+/** Stores a blob under `id`, as a Blob or, where the browser refuses Blobs, as bytes. */
+export async function storeBlob(id: Id, blob: Blob, opts: { type?: string; createdAt?: number } = {}): Promise<void> {
+  const base = { id, type: opts.type ?? (blob.type || 'application/octet-stream'), bytes: blob.size, createdAt: opts.createdAt ?? now() };
+  if (!blobsAsBytes) {
+    try {
+      await database.blobs.put({ ...base, blob });
+      return;
+    } catch (e) {
+      if (!isBlobRefusal(e)) throw e;
+      blobsAsBytes = true;
+    }
+  }
+  await database.blobs.put({ ...base, data: await blob.arrayBuffer() });
+}
+
+/** The file held by a stored record, whichever way it was stored. */
+export function recordBlob(rec: BlobRecord | undefined): Blob | undefined {
+  if (!rec) return undefined;
+  if (rec.blob) return rec.blob;
+  return rec.data ? new Blob([rec.data], { type: rec.type }) : undefined;
+}
+
+/** Test hook: start over as if the page had just loaded. */
+export function resetBlobStorageMode(): void {
+  blobsAsBytes = false;
+}
+
 export async function putBlob(blob: Blob): Promise<Id> {
   const id = newId();
-  await database.blobs.put({ id, blob, type: blob.type || 'application/octet-stream', bytes: blob.size, createdAt: now() });
+  await storeBlob(id, blob);
   return id;
 }
 
 export async function getBlob(id: Id | undefined): Promise<Blob | undefined> {
   if (!id) return undefined;
-  return (await database.blobs.get(id))?.blob;
+  return recordBlob(await database.blobs.get(id));
 }
 
 /** Deletes blobs that no live record references. Returns number of blobs removed. */
