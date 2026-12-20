@@ -28,3 +28,11 @@ Works from any sub-path (GitHub Pages) and in standalone mode without server rew
 ### 007 Garments shown as flat-lay next to the 3D body, not draped on it — 2026-12-20
 Draping photographed clothes on a scanned body needs 3D garment assets or a diffusion try-on service. Neither is achievable on-device from phone photos today.
 → v1 shows the person's 3D model in the mirror with the outfit's flat-lay beside it. AI try-on is on the roadmap.
+
+### 008 Free and open source only: no paid services, no accounts, no trials — 2026-12-20
+Owner requirement: "100% for free. All open source stuff… not signing up for any trials or anything."
+→ Every dependency must be free (MIT/Apache/BSD/OFL/GPL/AGPL; AGPL is satisfied because the repo is public). No paid APIs, no feature that needs a new account. Hosting is GitHub Pages on the owner's existing GitHub account. The 3D guide recommends only free tools (Scaniverse, SuperSplat, COLMAP, Brush, Blender, glTF-Transform). Consequences: cloud sync through Cloudflare (needs an account) and paid try-on APIs (FASHN etc.) are dropped from the roadmap; sync is planned device-to-device, and try-on runs open-weights models on the owner's own PC. Check this entry before adding any service.
+
+### 009 Contact shadows and "as scanned" lighting for realism — 2026-12-20
+Phone scans bake real light into their color textures; relighting them with PBR lights double-shades them and looks plastic (scanning apps show captures unlit by default for this reason). Shadow maps on a transparent stage gave hard, aliased edges.
+→ Textured meshes without normal/roughness/metalness maps display unlit ("As scanned", `toneMapped:false`); users can switch to "Studio light". A baked, blurred contact shadow (rendered once per load/orientation) anchors the model; splats get a soft radial blob drawn before them because they don't write depth. Consequences: no per-frame shadow cost; lighting choice is stored per person in `viewer.lighting`.
