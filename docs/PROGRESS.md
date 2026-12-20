@@ -4,7 +4,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 **Session handoff (where work stopped and what to do next): [HANDOFF.md](HANDOFF.md).**
 
 **Current version:** 0.2.0 on `main` (v1 + realism upgrades).
-**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 56/56, E2E 65 passed on iPhone 15 Pro + iPad Pro 11 + desktop viewports (local Chrome), 10 skipped by design (network-only background-removal test, desktop-only offline tests, single-run date test). Post-build offline check passes (precache 2.37 MB). CI (real WebKit) result for this commit: see `gh run list`.
+**Last verified (main):** 2026-12-20: lint 0 warnings, typecheck 0 errors, unit 59/59, E2E 74 passed locally (iPhone 15 Pro + iPad Pro 11 + desktop viewports, Chrome), 10 skipped by design. CI on real WebKit + Chromium for commit c6debc3: 65 passed, 9 skipped, verify job green (1 flaky test since fixed). Post-build offline check passes (precache 2.37 MB).
 
 ## Status
 
@@ -42,6 +42,7 @@ Single source of truth for status. Update in the same commit as any behavior cha
 
 ## Changelog
 
+- 2026-12-20 (session 2, cont.): Review fixes H1 (backup prepared, then shared from its own tap), M1 shuffle, M2 double wear log, M4 one color per pick, M5 brightness slider (live view, debounced save, no camera reset), M7 queued snapshots, M8 GC grace period (DB v2 index), M12 lazy images, M15 device-only settings, M17 confirm sheets, L5, L11 (900x1200 WebP posters). CI's WebKit run went green after the Blob-storage fallback.
 - 2026-12-20 (session 2, cont.): Fixed all 4 critical and 5 of 6 high review findings (docs/review/2026-12-20-review.md): C1 late cut-out overwrote the next item; C2 blank app / stuck 3D offline on first launch (chunking) + post-build precache check; C3 sheet lost focus per keystroke; C4 Replace import wiped data before it could fail (now CRC-verified, one transaction); H2 iOS zoom on small form controls; H3 dark-mode contrast; H4 GPU context-loss loop; H5 Today stuck on yesterday; H6 focus trap + title focus. Also: files are stored as raw bytes where IndexedDB refuses Blobs (Safari Private Browsing, WebKit test browsers), the cause of the 10 WebKit-only CI failures.
 - 2026-12-20 (session 2, cont.): Photos stored at 2048 px (thumbs 720); transparent cut-outs encoded as WebP on Safari via WebAssembly libwebp; cut-out edge halo removal. Free-only 3D guide. Independent code review saved to docs/review/ (4 critical, 6 high findings being fixed next).
 - 2026-12-20 (session 2, cont.): Realism merged. Soft baked contact shadows (drawn under splats, not over them); "As scanned" unlit display for phone scans with a Studio light option; max anisotropic filtering; up to 3x pixel density. Splat posters wait until sorting settles (fixed 0.7% blank posters on iPhone). Person screen: stage fits between title and tab bar so feet and floor are visible; visible "Lighting" label; brightness slider also refreshes the poster from the keyboard.

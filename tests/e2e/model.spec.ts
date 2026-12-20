@@ -125,3 +125,35 @@ test('a lost GPU context recovers, and repeated losses pause 3D until Try again'
   await expect(stage).toHaveAttribute('data-stage-state', 'ready', { timeout: 30_000 });
   expect(errors).toEqual([]);
 });
+
+test('brightness changes the view live and is saved when the slider is released (M5)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await onboard(page, ['Paul']);
+  await tab(page, 'People');
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  const slider = page.getByLabel('Brightness');
+  await slider.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowRight');
+  await expect(slider).toHaveValue('1.2');
+  // Saved once the user pauses.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          new Promise<number | undefined>((resolve) => {
+            const req = indexedDB.open('personal-closet');
+            req.onsuccess = () => {
+              const all = req.result.transaction('people').objectStore('people').getAll();
+              all.onsuccess = () => resolve((all.result as { viewer: { exposure: number } }[])[0]?.viewer.exposure);
+            };
+          })
+      )
+    )
+    .toBe(1.2);
+  await page.reload();
+  await page.getByRole('button', { name: /Paul/ }).click();
+  await expect(page.locator('[data-stage-state="ready"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByLabel('Brightness')).toHaveValue('1.2');
+  expect(errors).toEqual([]);
+});

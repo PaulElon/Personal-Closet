@@ -6,7 +6,8 @@ import { ConfirmSheet, EmptyState, ScreenHeader, Segmented } from '../components
 import { useBlobUrl } from '../lib/hooks';
 import { LARGE_MODEL_BYTES, ModelFileError, detectModelFormat, formatLabel, gltfExternalRefs, isSplat, readHead } from '../lib/modelFiles';
 import { formatBytes, isIOS } from '../lib/platform';
-import { collectGarbage, deletePerson, putBlob, updatePerson } from '../lib/repo';
+import { compressPoster, POSTER_H, POSTER_W } from '../lib/images';
+import { collectGarbage, deletePerson, getDatabase, putBlob, updatePerson } from '../lib/repo';
 import { navigate } from '../lib/router';
 import { requestPersistence } from '../lib/storage';
 import type { Person } from '../lib/types';
@@ -28,6 +29,22 @@ export function PersonDetail({ id }: { id: string }) {
   const [confirmRemoveModel, setConfirmRemoveModel] = useState(false);
   const [name, setName] = useState('');
   const pendingPoster = useRef(false);
+  const posterTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(posterTimer.current), []);
+  // The brightness slider owns its value while in use (the 3D view follows it live) and saves on release.
+  // It only takes the stored value when it isn't focused, so a slow save can never move it backwards.
+  const slider = useRef<HTMLInputElement>(null);
+  const savedExposure = person?.viewer.exposure ?? 1;
+  const [exposure, setExposure] = useState(savedExposure);
+  const latestExposure = useRef(exposure);
+  latestExposure.current = exposure;
+  const latestPerson = useRef(person);
+  latestPerson.current = person;
+  const exposureTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(exposureTimer.current), []);
+  useEffect(() => {
+    if (document.activeElement !== slider.current && exposureTimer.current === undefined) setExposure(savedExposure);
+  }, [savedExposure]);
   const previousModel = useRef<Person['model'] | undefined>(undefined);
   const modelUrl = useBlobUrl(person?.model && person.model.format === 'usdz' ? person.model.blobId : undefined);
 
@@ -86,16 +103,16 @@ export function PersonDetail({ id }: { id: string }) {
       pendingPoster.current = false;
       setBusy('Making a thumbnail…');
       try {
-        const poster = await stage.current?.snapshot(600, 800);
+        const poster = await stage.current?.snapshot(POSTER_W, POSTER_H);
         if (poster && person.model) {
-          const posterBlobId = await putBlob(poster);
+          const posterBlobId = await putBlob(await compressPoster(poster));
           await updatePerson(person.id, { model: { ...person.model, posterBlobId } });
         }
         await collectGarbage();
-        toast(`${person.name}’s 3D model is ready.`);
       } catch (e) {
         console.warn('Poster capture failed', e);
       }
+      toast(`${person.name}’s 3D model is ready.`);
       previousModel.current = undefined;
       setBusy(undefined);
     }
@@ -113,18 +130,52 @@ export function PersonDetail({ id }: { id: string }) {
     }
   }
 
+  /** Re-renders the person's thumbnail after a view change. Best effort: failures only keep the old poster. */
   async function refreshPoster() {
-    if (!person?.model) return;
-    const poster = await stage.current?.snapshot(600, 800);
-    if (!poster) return;
-    const posterBlobId = await putBlob(poster);
-    await updatePerson(person.id, { model: { ...person.model, posterBlobId } });
-    await collectGarbage();
+    const modelBlobId = person?.model?.blobId;
+    if (!person || !modelBlobId) return;
+    try {
+      const png = await stage.current?.snapshot(POSTER_W, POSTER_H);
+      if (!png) return;
+      const poster = await compressPoster(png);
+      // The model may have been replaced or removed while rendering: don't attach a poster to the wrong one.
+      const latest = await getDatabase().people.get(person.id);
+      if (!latest?.model || latest.model.blobId !== modelBlobId) return;
+      const posterBlobId = await putBlob(poster);
+      await updatePerson(person.id, { model: { ...latest.model, posterBlobId } });
+      await collectGarbage();
+    } catch (e) {
+      console.warn('Poster refresh failed', e);
+    }
   }
+
+  // One poster refresh after a burst of view changes, not one per tap.
+  const schedulePoster = () => {
+    window.clearTimeout(posterTimer.current);
+    posterTimer.current = window.setTimeout(() => void refreshPoster(), 500);
+  };
+
+  // Saves the slider's value once the user pauses (or on release / blur), not on every step.
+  const commitExposure = () => {
+    window.clearTimeout(exposureTimer.current);
+    exposureTimer.current = undefined;
+    const p = latestPerson.current;
+    const value = latestExposure.current;
+    if (!p || value === p.viewer.exposure) return;
+    void updatePerson(p.id, { viewer: { ...p.viewer, exposure: value } }).then(() => {
+      if (p.model) schedulePoster();
+    });
+  };
+  const changeExposure = (value: number) => {
+    setExposure(value);
+    latestExposure.current = value;
+    window.clearTimeout(exposureTimer.current);
+    exposureTimer.current = window.setTimeout(commitExposure, 400);
+  };
 
   const setViewer = (patch: Partial<Person['viewer']>) => {
     void updatePerson(person.id, { viewer: { ...person.viewer, ...patch } }).then(() => {
-      if (person.model) window.setTimeout(() => void refreshPoster(), 400);
+      if (person.model) schedulePoster();
     });
   };
 
@@ -146,7 +197,7 @@ export function PersonDetail({ id }: { id: string }) {
         <div className="grid gap-3">
           <ModelStage
             ref={stage}
-            person={person}
+            person={exposure === person.viewer.exposure ? person : { ...person, viewer: { ...person.viewer, exposure } }}
             className="mx-auto w-full max-w-[460px]"
             // Fit between the title and the tab bar so the floor and feet are visible without scrolling.
             style={{ height: 'clamp(300px, calc(100dvh - 250px), 644px)' }}
@@ -256,10 +307,12 @@ export function PersonDetail({ id }: { id: string }) {
                 min={0.4}
                 max={2}
                 step={0.05}
-                value={person.viewer.exposure}
-                onChange={(e) => void updatePerson(person.id, { viewer: { ...person.viewer, exposure: Number(e.target.value) } })}
-                onPointerUp={() => person.model && void refreshPoster()}
-                onKeyUp={() => person.model && void refreshPoster()}
+                ref={slider}
+                value={exposure}
+                // While dragging only the 3D view updates (local state); the value is saved once, on release.
+                onChange={(e) => changeExposure(Number(e.target.value))}
+                onPointerUp={commitExposure}
+                onBlur={commitExposure}
                 className="accent-[var(--color-brass)]"
               />
             </label>

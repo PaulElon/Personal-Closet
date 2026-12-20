@@ -183,9 +183,9 @@ export class ModelViewer {
     this.requestRender();
   }
 
+  private appliedPose = '';
+
   applyPrefs(prefs: ViewerPrefs): void {
-    this.holder.rotation.set(THREE.MathUtils.degToRad(prefs.pitchFix), 0, 0);
-    this.pivot.rotation.set(0, THREE.MathUtils.degToRad(prefs.yaw), 0);
     this.renderer.toneMappingExposure = prefs.exposure;
     this.setLighting(this.isSplatContent ? 'studio' : (prefs.lighting ?? this.suggested));
     if (this.lighting === 'scan' && this.content) {
@@ -195,9 +195,17 @@ export class ModelViewer {
         if (basic.isMeshBasicMaterial && basic.map) basic.color.setScalar(prefs.exposure);
       }
     }
-    this.placeOnFloor();
-    this.fitCamera(true);
-    this.bakeShadow();
+    // Re-placing, re-framing and re-baking the shadow are only needed when the pose changed. Brightness and
+    // lighting changes must not reset the user's view or re-scan a million-triangle model (review M5).
+    const pose = `${this.content?.uuid ?? ''}:${prefs.pitchFix}:${prefs.yaw}`;
+    if (pose !== this.appliedPose) {
+      this.appliedPose = pose;
+      this.holder.rotation.set(THREE.MathUtils.degToRad(prefs.pitchFix), 0, 0);
+      this.pivot.rotation.set(0, THREE.MathUtils.degToRad(prefs.yaw), 0);
+      this.placeOnFloor();
+      this.fitCamera(true);
+      this.bakeShadow();
+    }
     this.requestRender();
   }
 
@@ -465,7 +473,19 @@ export class ModelViewer {
   }
 
   /** Front-facing PNG (transparent background) for thumbnails and the lookbook. */
-  async snapshot(width = 600, height = 800): Promise<Blob> {
+  private snapshotQueue: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Renders the model into a transparent PNG. Calls are queued: a snapshot temporarily resizes the shared
+   * renderer and camera, so two at once would capture each other's state (review M7).
+   */
+  snapshot(width = 600, height = 800): Promise<Blob> {
+    const run = this.snapshotQueue.then(() => this.renderSnapshot(width, height));
+    this.snapshotQueue = run.catch(() => undefined);
+    return run;
+  }
+
+  private async renderSnapshot(width: number, height: number): Promise<Blob> {
     const canvas = this.renderer.domElement;
     const prevW = canvas.width;
     const prevH = canvas.height;

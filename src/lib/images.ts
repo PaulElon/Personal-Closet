@@ -131,6 +131,16 @@ export async function processPhoto(file: Blob): Promise<ProcessedPhoto> {
   return { photo, thumb, colors: sampleColors(img), isCutout: alpha };
 }
 
+/** Poster size: sharp in the lookbook mirror on a Retina iPad (review L11). */
+export const POSTER_W = 900;
+export const POSTER_H = 1200;
+
+/** Re-encodes a rendered PNG poster as WebP (alpha kept); several times smaller with no visible loss. */
+export async function compressPoster(png: Blob): Promise<Blob> {
+  const img = await decodeImage(png);
+  return encode(drawToCanvas(img, Math.max(POSTER_W, POSTER_H)), true);
+}
+
 /** Builds the display thumbnail + colors for a background-removed cutout. Trims empty margins. */
 export async function processCutout(cutout: Blob): Promise<{ cutout: Blob; thumb: Blob; colors: string[] }> {
   const img = await decodeImage(cutout);
